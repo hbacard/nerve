@@ -4,7 +4,7 @@ from pydantic_ai import Agent
 
 from nerve.agent import default_agent, load_agent, resolve_agent
 from nerve.app import create_app
-from nerve.config import Settings
+from nerve.config import Settings, load_env_file
 from tests.conftest import chat_body, sse_events
 
 
@@ -71,3 +71,26 @@ def test_app_answers_with_the_custom_agent(monkeypatch):
 
     text = "".join(e["delta"] for e in events if e["type"] == "text-delta")
     assert text == "from the factory"
+
+
+def test_env_file_is_loaded_without_overriding_the_environment(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text("MODEL_NAME=from-the-file\nBASE_URL=http://from-the-file/v1\n")
+    monkeypatch.setenv("NERVE_ENV_FILE", str(env_file))
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+    monkeypatch.setenv("BASE_URL", "http://from-the-environment/v1")
+
+    load_env_file()
+    settings = Settings.from_env()
+
+    assert settings.model_name == "from-the-file"
+    assert settings.base_url == "http://from-the-environment/v1"
+
+
+def test_env_file_can_be_turned_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("NERVE_ENV_FILE", "")
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+
+    load_env_file()
+
+    assert Settings.from_env().model_name == Settings().model_name

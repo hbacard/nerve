@@ -1,9 +1,29 @@
-"""Settings, read from environment variables."""
+"""Settings, read from environment variables and from the project's `.env` file."""
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_env_file() -> None:
+    """Load the `.env` file into the environment, so `uvicorn nerve.app:app` picks up its settings.
+
+    Variables already set in the real environment win over the file. `NERVE_ENV_FILE` points at
+    another file; set it to an empty value to load none (the tests do). In Docker the image has no
+    `.env` (see `.dockerignore`): Compose passes the settings instead.
+    """
+    env_file = os.getenv("NERVE_ENV_FILE", str(PROJECT_ROOT / ".env"))
+    if env_file:
+        load_dotenv(env_file, override=False)
+
+
+load_env_file()
 
 
 @dataclass(frozen=True)

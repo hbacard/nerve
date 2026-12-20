@@ -88,6 +88,9 @@ Then open <http://localhost:3000>.
 
 ## Configuration
 
+Set these as environment variables, or put them in a `.env` file at the project root (`cp .env.example .env`):
+the backend loads it at startup, and Docker Compose reads it too. Real environment variables win over the file.
+
 | Variable      | Purpose                                                  | Default                     |
 |---------------|----------------------------------------------------------|-----------------------------|
 | `MODEL_NAME`  | model name on the server                                 | `llama3.2`                  |

@@ -68,7 +68,9 @@ nerve/
 
 ### The backend (`nerve/`)
 
-- **`config.py`**: `Settings.from_env()` reads `MODEL_NAME`, `BASE_URL`, `API_KEY` and `NERVE_AGENT`.
+- **`config.py`**: loads the project's `.env` with python-dotenv when imported (variables already set in the
+  environment win; `NERVE_ENV_FILE` points at another file, or turns loading off when empty). `Settings.from_env()`
+  then reads `MODEL_NAME`, `BASE_URL`, `API_KEY`, `NERVE_AGENT`, `NERVE_DB_PATH` and `NERVE_USER_HEADER`.
 - **`agent.py`**:
   - `model_from_settings()` builds an `OpenAIChatModel` for any OpenAI-compatible server;
   - `default_agent()` is the built-in assistant;
@@ -173,7 +175,7 @@ To start over in development, stop the backend and delete `data/`.
 
 ### Change the model or the server
 
-No code change needed, just environment variables:
+No code change needed, just environment variables (on the command line as below, or in `.env`):
 
 ```bash
 # Ollama (default)
@@ -200,7 +202,8 @@ cd frontend && npm run lint && npm run typecheck
 ```
 
 The tests use fake models (`FunctionModel`, `TestModel`), so they need no model server, and temporary databases:
-`tests/conftest.py` points `NERVE_DB_PATH` at a temporary folder before anything opens `./data`. CI runs all of this, plus the
+`tests/conftest.py` turns off `.env` loading (`NERVE_ENV_FILE=`) and points `NERVE_DB_PATH` at a temporary folder
+before anything opens `./data`, so your own settings never leak into the tests. CI runs all of this, plus the
 frontend build and the Docker image builds, on every push and pull request.
 
 ### Add a Python or JavaScript dependency
@@ -247,6 +250,11 @@ Streamdown uses the same colour names as shadcn/ui. Without these variables, bor
 **Fonts come from the `geist` package, not Google Fonts.**
 `next/font/google` downloads fonts at build time, which fails on machines without internet access.
 The `geist` npm package bundles them, so the build works offline.
+
+**One `.env` for Docker and for local runs.**
+Both read the same file, but addresses differ: inside Docker, the host machine is `host.docker.internal`; outside,
+it is `localhost`. If the backend can't reach Ollama when run with `uv run uvicorn`, check `BASE_URL` in `.env`, or
+override it on the command line (`BASE_URL=http://localhost:11434/v1 uv run uvicorn ...`), which wins over the file.
 
 **`localhost` versus `127.0.0.1`.**
 On macOS, Node sometimes tries `localhost` over IPv6 (`::1`) while uvicorn only listens on IPv4.

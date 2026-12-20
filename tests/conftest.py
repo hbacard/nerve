@@ -4,7 +4,9 @@ import tempfile
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-# Before importing nerve.app, whose module-level app opens the database: never touch ./data in tests.
+# Before importing nerve: tests ignore your .env and never touch ./data
+# (the module-level app opens the database).
+os.environ["NERVE_ENV_FILE"] = ""
 os.environ["NERVE_DB_PATH"] = str(Path(tempfile.mkdtemp(prefix="nerve-tests-")) / "nerve.db")
 
 import pytest
