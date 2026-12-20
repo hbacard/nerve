@@ -71,6 +71,10 @@ For a lab or VPN with HTTPS and a password, see the [production guide](docs/PROD
 - [Developer guide](docs/DEVELOPER_GUIDE.md) — how the project works, how to change it, known pitfalls, troubleshooting
 - [Production guide](docs/PRODUCTION_GUIDE.md) — Docker Compose deployment for private and lab use
 
+## AI disclosure
+
+Nerve was built with the help of [Claude](https://claude.ai), Anthropic's AI assistant, which wrote most of the code and documentation under the author's direction. The details are declared in [`aidecl.yaml`](aidecl.yaml), following the [AI Declaration Format](https://ai-declaration.github.io/).
+
 ## License
 
 [MIT](LICENSE)

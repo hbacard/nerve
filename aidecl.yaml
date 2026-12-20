@@ -1,0 +1,107 @@
+# AI Declaration — how AI was used to build this project.
+# Format: AI Declaration Format v1.0.0 (https://ai-declaration.github.io/)
+schema_version: "1.0.0"
+
+project:
+  name: Nerve
+  version: "0.1.0"
+  license: MIT
+  content_type: software
+
+ai_usage:
+  used: true
+  level: extensive
+  summary: >-
+    Nerve was built in conversation with Claude, Anthropic's AI assistant, used as an agent
+    that wrote most of the code, configuration and documentation directly in the repository.
+    The author set the goals and the design choices (stack, features, look, project name,
+    deployment modes), reported bugs, ran and tested the app on his own machine, and decided
+    what to commit and merge. Claude proposed implementations, debugged issues (for example
+    the streaming fix), checked its changes with type checks, production builds and browser
+    tests in its own sandbox, and wrote the commits on the author's behalf at his request.
+
+  tools:
+    - name: Claude
+      vendor: Anthropic
+      type: agent
+      hosting: cloud_vendor
+      model: claude-opus-5-5
+      purpose:
+        - code generation
+        - debugging
+        - documentation
+        - deployment configuration
+        - git operations
+      period:
+        start: "2026-12-20"
+        end: "2026-12-20"
+
+  scope:
+    code_generation: true
+    code_completion: false
+    code_review: false
+    documentation: true
+    testing: true
+    debugging: true
+    infrastructure: true
+    refactoring: true
+
+  code_proportion:
+    ai_generated_percent: 90
+    ai_assisted_percent: 10
+    human_only_percent: 0
+    method: self_reported
+    estimation_notes: >-
+      Rough estimate. Nearly all files were written by Claude from the author's instructions;
+      the author reviewed, ran and adjusted the result (configuration, dependencies, file and
+      folder names).
+
+  ai_proportion:
+    qualitative: mostly_ai
+    method: self_reported
+
+  activities:
+    - architecture suggestions
+    - implementation of the FastAPI backend and Next.js frontend
+    - bug diagnosis and fixes
+    - Docker and Docker Compose deployment files
+    - README, developer guide and production guide
+    - translation of the interface and documentation from French to English
+
+  components:
+    - name: Backend
+      description: main.py (FastAPI route, Pydantic AI agent, model configuration)
+      ai_involvement: AI-generated, reviewed and run by the author
+      tools_used: [Claude]
+    - name: Frontend
+      description: frontend/ (Next.js chat interface)
+      ai_involvement: AI-generated, reviewed and run by the author
+      tools_used: [Claude]
+    - name: Deployment
+      description: Dockerfiles, compose.yaml, compose.lab.yaml, deploy/Caddyfile, .env.example
+      ai_involvement: AI-generated
+      tools_used: [Claude]
+    - name: Documentation
+      description: README.md, docs/, this declaration
+      ai_involvement: AI-generated, reviewed by the author
+      tools_used: [Claude]
+
+data_handling:
+  data_classification: public
+  categories_sent:
+    - source code of this repository
+    - error messages and terminal output
+  personal_data_sent: false
+
+security:
+  review_performed: false
+  known_issues: >-
+    Nerve has no user accounts yet. Lab mode relies on a shared password set in Caddy.
+    No formal security review or automated tests have been done.
+
+declaration:
+  date: "2026-12-20"
+  declared_by: Hugo Bacard
+  notes: >-
+    This file is part of the repository so that anyone reading or reusing the code knows how
+    it was produced. Update it as the project evolves.
