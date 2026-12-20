@@ -3,6 +3,10 @@
 __pycache__
 *.py[cod]
 .env
+data
+*.db
+*.db-*
+*.sqlite*
 frontend
 docs
 tests

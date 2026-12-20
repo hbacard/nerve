@@ -72,6 +72,7 @@ ai_usage:
     - translation of the interface and documentation from French to English
     - backend test suite and GitHub Actions CI
     - pluggable custom agents (NERVE_AGENT) and tool call display
+    - saved conversations (SQLite store, conversations API, sidebar, per-user scopes in lab mode)
 
   components:
     - name: Backend
@@ -105,7 +106,8 @@ data_handling:
 security:
   review_performed: false
   known_issues: >-
-    Nerve has no user accounts yet. Lab mode relies on a shared password set in Caddy.
+    Nerve has no user accounts of its own: lab mode relies on Caddy's logins, passed to Nerve in a header.
+    Conversations are stored unencrypted in a SQLite file on the server.
     No formal security review has been done. Automated tests cover the backend only.
 
 declaration:

@@ -11,5 +11,9 @@
 	}
 
 	# No "encode" directive on purpose: compression would hold back the streamed answers.
-	reverse_proxy frontend:3000
+	reverse_proxy frontend:3000 {
+		# Tell Nerve who is signed in, so each user only sees their own conversations.
+		# This replaces any X-Nerve-User header a browser might send.
+		header_up X-Nerve-User {http.auth.user.id}
+	}
 }

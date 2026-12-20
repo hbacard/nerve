@@ -11,7 +11,7 @@ Runs on local or OpenAI-compatible models: Ollama, vLLM, or a LiteLLM proxy.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img alt="Nerve answering a question: collapsed reasoning, a tool call, then a Markdown answer with highlighted Python code and a table" src="docs/images/screenshot-light.png">
+  <img alt="Nerve with its conversation sidebar, answering a question: collapsed reasoning, a tool call, then a Markdown answer with highlighted Python code" src="docs/images/screenshot-light.png">
 </picture>
 
 > *In category theory, the nerve of a category is the simplicial set built from its chains of arrows — objects of Δ, the finite ordinals. Here it is the part of your stack that carries the signals between you and your agents.*
@@ -19,12 +19,13 @@ Runs on local or OpenAI-compatible models: Ollama, vLLM, or a LiteLLM proxy.
 ## Features
 
 - **Bring your own agent**: any Pydantic AI agent plugs in with one environment variable
+- **Saved conversations** in a sidebar: reopen, rename, delete; titled automatically; one SQLite file
 - Answers stream in word by word
 - Markdown rendering: headings, lists, tables, syntax-highlighted code with copy / download buttons
 - Collapsible model reasoning ("Show thinking") and tool calls, with their inputs and outputs
-- "New chat", and "Copy" to grab a whole answer as Markdown
-- Light and dark mode
-- Docker Compose deployment for a single user or a lab network, with HTTPS and a password
+- "Copy" to grab a whole answer as Markdown
+- Light and dark mode, and a layout that works on phones
+- Docker Compose deployment for a single user or a lab network, with HTTPS, a password, and private conversations per user
 
 ## Bring your own agent
 
@@ -60,8 +61,8 @@ Browser (Next.js)  →  /api/chat  →  FastAPI /chat  →  your Pydantic AI age
                    ←  streamed answer (Vercel AI data stream)  ←
 ```
 
-The FastAPI backend hands each request to Pydantic AI's `VercelAIAdapter`, which runs the agent and streams
-text, reasoning and tool calls back to the Next.js frontend.
+The FastAPI backend hands each request to Pydantic AI's `VercelAIAdapter`, which loads the conversation from
+SQLite, runs the agent, streams text, reasoning and tool calls back to the Next.js frontend, and saves the new turn.
 
 ## Quick start (development)
 
@@ -93,6 +94,8 @@ Then open <http://localhost:3000>.
 | `BASE_URL`    | address of the OpenAI-compatible server                  | `http://localhost:11434/v1` |
 | `API_KEY`     | key, if the server needs one                             | `not-needed`                |
 | `NERVE_AGENT` | your agent, as `package.module:attribute`                | built-in assistant          |
+| `NERVE_DB_PATH` | SQLite file for saved conversations (git-ignored)      | `data/nerve.db`             |
+| `NERVE_USER_HEADER` | header naming the user, set by a trusted proxy (lab mode) | none: single user      |
 | `BACKEND_URL` | where the frontend finds the backend (frontend side)     | `http://localhost:8000`     |
 
 ## Deploying
@@ -122,8 +125,8 @@ CI runs the same checks, builds the frontend and the Docker images on every push
 
 ## Status
 
-Nerve is young. Not there yet: saved conversations and a session sidebar (next), user accounts,
-file uploads, and tool approval in the UI.
+Nerve is young. Not there yet: user accounts in the app itself (lab mode relies on the proxy's login),
+search across conversations, file uploads, and tool approval in the UI.
 
 ## AI disclosure
 

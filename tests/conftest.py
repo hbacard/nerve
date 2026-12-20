@@ -1,5 +1,11 @@
 import json
+import os
+import tempfile
 from collections.abc import AsyncIterator
+from pathlib import Path
+
+# Before importing nerve.app, whose module-level app opens the database: never touch ./data in tests.
+os.environ["NERVE_DB_PATH"] = str(Path(tempfile.mkdtemp(prefix="nerve-tests-")) / "nerve.db")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,14 +14,17 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, DeltaThinkingCalls, DeltaThinkingPart, FunctionModel
 
 from nerve.app import create_app
+from nerve.config import Settings
+from nerve.store import SqliteConversationStore
 
 
-def chat_body(text: str = "Hello") -> dict:
-    """A request body as the UI (AI SDK useChat) sends it."""
+def chat_body(text: str = "Hello", chat_id: str = "chat-1", message_id: str = "m1", **extra) -> dict:
+    """A request body as the UI (AI SDK useChat) sends it: the chat id and the new user message."""
     return {
         "trigger": "submit-message",
-        "id": "chat-1",
-        "messages": [{"id": "m1", "role": "user", "parts": [{"type": "text", "text": text}]}],
+        "id": chat_id,
+        "messages": [{"id": message_id, "role": "user", "parts": [{"type": "text", "text": text}]}],
+        **extra,
     }
 
 
@@ -38,6 +47,24 @@ async def thinking_then_answer(
 
 
 @pytest.fixture
-def client() -> TestClient:
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+def store(tmp_path) -> SqliteConversationStore:
+    return SqliteConversationStore(tmp_path / "nerve.db")
+
+
+@pytest.fixture
+def client(store) -> TestClient:
     agent = Agent(FunctionModel(stream_function=thinking_then_answer))
-    return TestClient(create_app(agent))
+    return TestClient(create_app(agent, store=store, settings=Settings()))
+
+
+@pytest.fixture
+def lab_client(store) -> TestClient:
+    """An app where a reverse proxy names the user in X-Nerve-User, as in lab mode."""
+    agent = Agent(FunctionModel(stream_function=thinking_then_answer))
+    settings = Settings(nerve_user_header="X-Nerve-User")
+    return TestClient(create_app(agent, store=store, settings=settings))

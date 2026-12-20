@@ -7,7 +7,9 @@ How to run Nerve as a long-lived service with Docker Compose. Two modes:
 | **Single user** | you, on your own machine with local LLMs      | `http://127.0.0.1:3000`        | only the local machine can connect |
 | **Lab / VPN**   | several people on a lab network or VPN        | `https://nerve.your-lab.org`   | HTTPS + password (Caddy)           |
 
-> **Nerve has no user accounts yet.** In lab mode, access is protected by Caddy's password, shared by everyone you give it to.
+> **Nerve has no user accounts of its own.** In lab mode, Caddy asks for a login and tells Nerve who signed in,
+> so each login only sees its own conversations. Give each person their own login (section 5); people who share a
+> login share their conversations.
 > Never expose single-user mode on a network, and never publish either mode on the open internet without that password.
 
 ## 1. Prerequisites
@@ -176,7 +178,9 @@ If `NERVE_DOMAIN` is a public domain pointing at this server with ports 80/443 r
 respond @outside 403
 ```
 
-**Several logins.** Add more lines inside `basic_auth`, each with its own hash:
+**Several logins.** Each login gets its own private conversations: Caddy passes the signed-in name to Nerve in the
+`X-Nerve-User` header (`NERVE_USER_HEADER` in `compose.lab.yaml`), and Nerve only shows a user their own chats.
+Add one line per person inside `basic_auth`, each with its own hash:
 
 ```
 basic_auth {
@@ -206,13 +210,38 @@ Services restart automatically after a crash or a reboot (`restart: unless-stopp
 
 **Health check.** The backend exposes `GET /health`. `docker compose ps` shows `healthy` once it answers; the frontend waits for it before starting.
 
-**Backups.** Nerve stores no conversations yet, so there is nothing to back up besides `.env`. In lab mode, the `caddy_data` volume holds the certificates; losing it only means re-exporting the root certificate.
+### Saved conversations
+
+Conversations are saved in a SQLite file, `/app/data/nerve.db`, inside the `nerve-data` Docker volume. They survive
+restarts, rebuilds and updates; `docker compose down -v` deletes the volume, and every conversation with it.
+
+**Back up** while Nerve runs, with SQLite's own backup (a plain file copy can catch it mid-write):
+
+```bash
+docker compose exec backend python -c "import sqlite3; s = sqlite3.connect('/app/data/nerve.db'); d = sqlite3.connect('/app/data/backup.db'); s.backup(d); d.close()"
+docker compose cp backend:/app/data/backup.db ./nerve-backup-$(date +%F).db
+docker compose exec backend rm /app/data/backup.db
+```
+
+**Restore** a backup:
+
+```bash
+docker compose stop backend
+docker compose cp ./nerve-backup-2026-12-20.db backend:/app/data/nerve.db
+docker compose start backend
+```
+
+**Privacy.** The file holds every conversation in plain text. Keep backups as private as the server itself, and out
+of git (`*.db` is ignored). Deleting a conversation in the UI removes its messages from the file. Also back up `.env`;
+in lab mode, the `caddy_data` volume holds the certificates, and losing it only means re-exporting the root certificate.
 
 ## 7. Security checklist
 
-- [ ] `.env` is not committed (it is in `.gitignore`).
+- [ ] `.env` and the conversations database (`data/`, `*.db`) are not committed (both are in `.gitignore`).
+- [ ] Backups of `nerve.db` are stored as privately as the server: they contain every conversation.
 - [ ] Single-user mode: the UI is bound to `127.0.0.1` (default in `compose.yaml`). Remote access goes through an SSH tunnel.
-- [ ] Lab mode: a strong password, the hash in single quotes, and only ports 80/443 open on the server's firewall.
+- [ ] Lab mode: one login per person, strong passwords, the hashes in single quotes, and only ports 80/443 open on the server's firewall.
+- [ ] `NERVE_USER_HEADER` is only set behind Caddy (as in `compose.lab.yaml`): anyone who can reach the backend directly could otherwise claim to be any user.
 - [ ] The model server (Ollama, vLLM) is not reachable from outside the machine or the lab network: it has no authentication of its own.
 - [ ] The backend container has no published port (default). Do not add one.
 - [ ] Images run as non-root users (default in both Dockerfiles).
@@ -227,6 +256,8 @@ Services restart automatically after a crash or a reboot (`restart: unless-stopp
 | `frontend` never starts                           | The backend is not healthy: `docker compose logs backend`.                                           |
 | Answers appear all at once instead of streaming   | Something between the browser and Nerve compresses or buffers (another proxy, an `encode` directive in Caddy). |
 | Browser certificate warning (lab mode)            | Install Caddy's root certificate (section 5, step 4).                                                |
+| Sidebar says "The server answered 401" (lab mode) | Caddy is not passing the user: check the `header_up X-Nerve-User` line in `deploy/Caddyfile`.        |
+| Conversations gone after an update                | The `nerve-data` volume was removed (`down -v`): restore a backup (section 6).                       |
 | Login prompt keeps coming back                    | Wrong hash: regenerate it, keep the single quotes, then `docker compose up -d`.                      |
 | Backend restarts in a loop, `NERVE_AGENT` in the logs | wrong `package.module:attribute`, or the module is not in `agents/` |
 | Build fails on `npm ci`                           | `package-lock.json` out of date: run `npm install` in `frontend/` and commit the lock file.          |

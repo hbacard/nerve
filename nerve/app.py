@@ -1,26 +1,76 @@
-"""The FastAPI app: one streaming chat route, plus a health check.
+"""The FastAPI app: the streaming chat route, the conversations API, and a health check.
 
 Run it with:  uvicorn nerve.app:app --reload --port 8000
 """
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from datetime import datetime
+
+from fastapi import FastAPI, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
 from pydantic_ai.agent import AbstractAgent
+from pydantic_ai.conversation_store import ConversationRecord, ConversationStore
 from pydantic_ai.ui.vercel_ai import VercelAIAdapter
-from starlette.requests import Request
-from starlette.responses import Response
 
 from nerve import __version__
 from nerve.agent import resolve_agent
 from nerve.config import Settings
+from nerve.store import SqliteConversationStore
+
+LOCAL_SCOPE = "local"
+"""Owner of every conversation in single-user mode."""
+
+SDK_VERSION = 6
+"""The AI SDK version the frontend uses."""
 
 
-def create_app(agent: AbstractAgent | None = None) -> FastAPI:
-    """Build the app around an agent. Without one, it is chosen from the environment (`NERVE_AGENT`)."""
-    chat_agent = agent if agent is not None else resolve_agent(Settings.from_env())
+class ConversationSummary(BaseModel):
+    """One line of the sidebar."""
+
+    id: str
+    title: str | None
+    updated_at: datetime
+
+
+class ConversationDetail(ConversationSummary):
+    """A whole conversation, ready for the UI to display and continue."""
+
+    messages: list[dict]
+    """The messages in the AI SDK's UIMessage format."""
+
+    entry_id: str | None
+    """The last stored message, sent back with the next turn so a stale tab can't overwrite newer messages."""
+
+
+class ConversationUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+def _summary(record: ConversationRecord) -> ConversationSummary:
+    return ConversationSummary(id=record.conversation_id, title=record.title, updated_at=record.updated_at)
+
+
+def create_app(
+    agent: AbstractAgent | None = None,
+    store: ConversationStore | None = None,
+    settings: Settings | None = None,
+) -> FastAPI:
+    """Build the app. Anything not passed is built from the environment (see `Settings`)."""
+    settings = settings or Settings.from_env()
+    chat_agent = agent if agent is not None else resolve_agent(settings)
+    conversations = store if store is not None else SqliteConversationStore(settings.nerve_db_path)
 
     app = FastAPI(title="Nerve", version=__version__)
+
+    def scope_of(request: Request) -> str:
+        """Who owns the conversations of this request."""
+        if settings.nerve_user_header is None:
+            return LOCAL_SCOPE
+        user = request.headers.get(settings.nerve_user_header, "").strip()
+        if not user:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "No signed-in user on this request.")
+        return f"user:{user}"
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -29,15 +79,71 @@ def create_app(agent: AbstractAgent | None = None) -> FastAPI:
 
     @app.post("/chat")
     async def chat(request: Request) -> Response:
-        """Read the messages sent by the UI, run the agent, stream the answer (Vercel AI format)."""
-        response = await VercelAIAdapter.dispatch_request(request, agent=chat_agent, sdk_version=6)
+        """Run the agent on the user's new message and stream the answer (Vercel AI format).
+
+        The conversation named by the request's chat `id` is loaded from the store and saved after the run.
+        """
+        response = await VercelAIAdapter.dispatch_request(
+            request,
+            agent=chat_agent,
+            sdk_version=SDK_VERSION,
+            conversation_store=conversations,
+            conversation_scope=scope_of(request),
+        )
         # "no-transform" stops the Next.js proxy from gzipping this response.
         # Gzip waits for the whole answer before sending it, so without this
         # the text would appear all at once instead of word by word.
         response.headers["Cache-Control"] = "no-cache, no-transform"
         return response
 
+    @app.get("/conversations")
+    async def list_conversations(request: Request, limit: int = 100) -> list[ConversationSummary]:
+        """The user's conversations, most recent first."""
+        limit = max(1, min(limit, 500))
+        records = await conversations.list_conversations(scope=scope_of(request), limit=limit)
+        return [_summary(record) for record in records]
+
+    @app.get("/conversations/{conversation_id}")
+    async def get_conversation(conversation_id: str, request: Request) -> ConversationDetail:
+        """A conversation's messages, to show it again and continue it."""
+        scope = scope_of(request)
+        record = await _owned_record(conversations, conversation_id, scope)
+        entries = await conversations.load_entries(conversation_id, scope=scope) or []
+        messages = VercelAIAdapter.dump_messages(
+            [entry.message for entry in entries], sdk_version=SDK_VERSION
+        )
+        return ConversationDetail(
+            **_summary(record).model_dump(),
+            messages=[m.model_dump(mode="json", by_alias=True, exclude_none=True) for m in messages],
+            entry_id=entries[-1].id if entries else None,
+        )
+
+    @app.patch("/conversations/{conversation_id}")
+    async def rename_conversation(
+        conversation_id: str, update: ConversationUpdate, request: Request
+    ) -> ConversationSummary:
+        """Rename a conversation."""
+        scope = scope_of(request)
+        await _owned_record(conversations, conversation_id, scope)
+        record = await conversations.update(conversation_id, title=update.title.strip(), scope=scope)
+        return _summary(record)
+
+    @app.delete("/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+    async def delete_conversation(conversation_id: str, request: Request) -> None:
+        """Delete a conversation and its messages."""
+        scope = scope_of(request)
+        await _owned_record(conversations, conversation_id, scope)
+        await conversations.delete(conversation_id, scope=scope)
+
     return app
+
+
+async def _owned_record(store: ConversationStore, conversation_id: str, scope: str) -> ConversationRecord:
+    """The conversation's record, or 404 if it doesn't exist or belongs to someone else."""
+    record = await store.read_record(conversation_id)
+    if record is None or record.scope != scope:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found.")
+    return record
 
 
 app = create_app()

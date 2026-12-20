@@ -14,6 +14,8 @@ services:
       # Your own Pydantic AI agent, as package.module:attribute (empty = built-in agent).
       NERVE_AGENT: ${NERVE_AGENT:-}
     volumes:
+      # Saved conversations (SQLite). Back it up: see docs/PRODUCTION_GUIDE.md.
+      - nerve-data:/app/data
       # Put your agent modules in ./agents, then e.g. NERVE_AGENT=agents.my_agent:agent
       - ./agents:/app/agents:ro
     extra_hosts:
@@ -45,4 +47,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  nerve-data:
   ollama:

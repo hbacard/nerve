@@ -34,6 +34,7 @@ nerve/
 ├── nerve/                   # backend package
 │   ├── app.py               # FastAPI app: /chat (streaming) and /health
 │   ├── agent.py             # built-in agent, and loading your own (NERVE_AGENT)
+│   ├── store.py             # saved conversations, in SQLite
 │   └── config.py            # settings read from environment variables
 ├── examples/custom_agent.py # a custom agent with tools, ready to run
 ├── agents/                  # put your own agents here (git-ignored, mounted in Docker)
@@ -50,10 +51,19 @@ nerve/
     ├── Dockerfile           # frontend image (Next.js standalone build)
     ├── next.config.ts       # Tailwind (Turbopack), standalone output, /api/chat → backend
     ├── package.json         # JavaScript dependencies and scripts
-    └── app/
-        ├── layout.tsx       # shared HTML skeleton, fonts
-        ├── globals.css      # Tailwind, theme colours
-        └── page.tsx         # the whole chat interface
+    ├── app/
+    │   ├── layout.tsx       # shared HTML skeleton, fonts, and the app shell
+    │   ├── globals.css      # Tailwind, theme colours
+    │   ├── page.tsx         # "/" — a new chat (drawn by the shell)
+    │   └── c/[id]/page.tsx  # "/c/{id}" — a saved conversation (drawn by the shell)
+    ├── components/
+    │   ├── app-shell.tsx    # which conversation is on screen, from the URL
+    │   ├── sidebar.tsx      # the list of conversations: open, rename, delete
+    │   ├── chat.tsx         # one conversation: messages, streaming, input box
+    │   └── message-parts.tsx # reasoning, tool calls, copy button, icons
+    └── lib/
+        ├── api.ts           # typed calls to the conversations API
+        └── conversations.tsx # the conversation list, shared by sidebar and chat
 ```
 
 ### The backend (`nerve/`)
@@ -64,17 +74,36 @@ nerve/
   - `default_agent()` is the built-in assistant;
   - `load_agent("package.module:attribute")` imports your agent (or calls your factory function);
   - `resolve_agent()` picks yours if `NERVE_AGENT` is set, the built-in one otherwise.
-- **`app.py`**: `create_app(agent=None)` builds the FastAPI app around an agent. `POST /chat` delegates everything to
-  `VercelAIAdapter.dispatch_request(...)`; `GET /health` lets Docker check the backend is up.
-  The module-level `app = create_app()` is what uvicorn serves.
+- **`store.py`**: `SqliteConversationStore`, a Pydantic AI `ConversationStore` in one SQLite file (see section 4).
+- **`app.py`**: `create_app(agent=None, store=None, settings=None)` builds the FastAPI app. Its routes:
 
-### `frontend/app/page.tsx`
+  | Route                            | Does                                                              |
+  |----------------------------------|-------------------------------------------------------------------|
+  | `POST /chat`                     | loads the conversation, runs the agent, streams, saves the turn   |
+  | `GET /conversations`             | the user's conversations, most recent first                       |
+  | `GET /conversations/{id}`        | one conversation's messages, in the AI SDK's `UIMessage` format   |
+  | `PATCH /conversations/{id}`      | rename (`{"title": "..."}`)                                       |
+  | `DELETE /conversations/{id}`     | delete, with its messages                                         |
+  | `GET /health`                    | lets Docker check the backend is up                               |
+
+  The module-level `app = create_app()` is what uvicorn serves. FastAPI documents the API at <http://localhost:8000/docs>.
+
+### The frontend
+
+**`app-shell.tsx`** sits in the root layout, so it stays mounted when the URL changes. It reads the URL:
+`/` is a new chat with an id made in the browser, `/c/{id}` a saved one, which `SavedChat` loads first. When the first
+message of a new chat is sent, the shell changes the URL to `/c/{id}` with `history.replaceState`, without remounting
+the chat, so the answer keeps streaming. The Next.js pages themselves render nothing.
+
+**`chat.tsx`**:
 
 - `useChat(...)` provides `messages`, `sendMessage`, `status`, `stop` and `error`.
+- The server keeps the history, so the transport sends only the new message, with `pydanticAiEntryId`: the last stored
+  message this tab knows about, updated from the `data-conversation-saved` part sent after each save.
 - Each message is a list of **parts** (`m.parts`): `text` parts are rendered with `<Streamdown>`, `reasoning` parts with
   the `Thoughts` component, and tool parts (`isToolUIPart`) with `ToolCall`, which shows the tool's name, input and output.
 - `status` is `submitted` (request sent), `streaming` (answer arriving), `ready` or `error`.
-- `chatId` identifies the conversation. "New chat" generates a new one, and `useChat` starts again from an empty message list. (Conversations are not saved yet.)
+- After each answer, `refresh()` reloads the sidebar list, which picks up the automatic title.
 - Under each finished answer, `CopyButton` copies `answerText(m)`: every `text` part of the message as raw Markdown, without the reasoning. The latest answer always shows its actions; older ones only on hover.
 
 ## 3. Bring your own agent
@@ -116,7 +145,31 @@ validators: if Pydantic AI supports it on the server side, Nerve streams it.
 **Current limits.** Agents that need `deps` at run time are not supported yet (Nerve calls them without deps), and the
 UI only renders text answers, not structured output types.
 
-## 4. Common tasks
+## 4. Saved conversations
+
+**How they are stored.** Pydantic AI's `ConversationStore` does the hard parts: it loads a conversation before a run,
+appends only the new messages after it, keeps branches, and refuses a save from a tab that missed newer messages
+(the UI then shows an error with a Reload button). `SqliteConversationStore` only implements its storage primitives,
+in two tables:
+
+- `conversations`: one row per conversation (owner, title, revision, last update, and the record as JSON);
+- `entries`: one row per message (as JSON), each pointing at the message before it.
+
+Deleting a conversation also deletes the messages no other conversation uses, so a deleted chat's text does not
+linger in the file. Titles come from the first user message (60 characters at most) and never overwrite one the
+user set.
+
+**Who owns what.** Each conversation has a scope: `local` in single-user mode, `user:<name>` when
+`NERVE_USER_HEADER` is set. Every route only reads and changes the conversations of the request's scope; another
+user's conversation answers `404`. Conversation ids are random UUIDs made in the browser.
+
+**Where the file is.** `NERVE_DB_PATH`, by default `data/nerve.db` next to the project (the folder is created with
+`700` permissions). `data/`, `*.db`, `*.sqlite*` and the SQLite side files (`-wal`, `-shm`) are in `.gitignore` and
+`.dockerignore`: the database holds every conversation in plain text and must never be committed or baked into an image.
+
+To start over in development, stop the backend and delete `data/`.
+
+## 5. Common tasks
 
 ### Change the model or the server
 
@@ -146,7 +199,8 @@ uv run ruff format .              # format
 cd frontend && npm run lint && npm run typecheck
 ```
 
-The tests use fake models (`FunctionModel`, `TestModel`), so they need no model server. CI runs all of this, plus the
+The tests use fake models (`FunctionModel`, `TestModel`), so they need no model server, and temporary databases:
+`tests/conftest.py` points `NERVE_DB_PATH` at a temporary folder before anything opens `./data`. CI runs all of this, plus the
 frontend build and the Docker image builds, on every push and pull request.
 
 ### Add a Python or JavaScript dependency
@@ -172,7 +226,7 @@ The frontend finds the backend through the `BACKEND_URL` variable, read in `fron
 Styles are Tailwind classes written directly in `page.tsx` (`rounded-3xl`, `bg-neutral-100`, ...).
 Theme colours (light and dark) live in `frontend/app/globals.css`.
 
-## 5. Known pitfalls (read before touching the config)
+## 6. Known pitfalls (read before touching the config)
 
 **The Tailwind rule in `next.config.ts`.**
 With this version of Next.js, Tailwind goes through the `@tailwindcss/turbopack` loader, declared in `turbopack.rules`.
@@ -198,17 +252,19 @@ The `geist` npm package bundles them, so the build works offline.
 On macOS, Node sometimes tries `localhost` over IPv6 (`::1`) while uvicorn only listens on IPv4.
 If the Next.js terminal shows `ECONNREFUSED ::1:8000`, use `BACKEND_URL=http://127.0.0.1:8000`.
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Symptom                             | Likely cause                                 | What to do                                                    |
 |-------------------------------------|----------------------------------------------|---------------------------------------------------------------|
 | Red error under the messages        | model not found or model server stopped      | `ollama list`, check `MODEL_NAME` and `BASE_URL`              |
 | No answer and no error              | the forwarding does not reach FastAPI        | check `BACKEND_URL` / the port, and the `npm run dev` terminal |
 | Text arrives all at once            | the proxy compresses the stream              | check the `no-transform` header in `nerve/app.py`                |
-| Page without styles                 | Tailwind rule missing from `next.config.ts`  | see section 5                                                 |
+| Page without styles                 | Tailwind rule missing from `next.config.ts`  | see section 6                                                 |
 | No "Show thinking" block            | the model does not reason                    | `ollama show <model>` should list `thinking`                  |
 | Backend fails at start, `NERVE_AGENT` in the error | wrong module path or attribute  | check `package.module:attribute`, run from the project root   |
 | The agent never uses its tools      | the model does not support tool calling      | try a model with tool support (`qwen3`, `llama3.1`)           |
+| "The stored conversation has changed" | another tab added messages first           | click Reload: the conversation reopens with all its messages  |
+| Sidebar says the server answered 401 | `NERVE_USER_HEADER` is set without a proxy  | unset it in development: it is for lab mode only              |
 
 To test the backend alone, without the browser:
 
@@ -220,7 +276,7 @@ curl -N http://127.0.0.1:8000/chat \
 
 If `data: {"type":"text-delta",...}` lines scroll by, the backend works and the problem is on the frontend side.
 
-## 7. Git workflow
+## 8. Git workflow
 
 One branch per change, merged into `main` once tested:
 

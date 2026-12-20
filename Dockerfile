@@ -16,9 +16,13 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY nerve ./nerve
 COPY examples ./examples
 
-# Run as an unprivileged user.
-RUN useradd --create-home --uid 1001 nerve
+# Run as an unprivileged user, who owns the folder where conversations are saved.
+RUN useradd --create-home --uid 1001 nerve \
+    && mkdir -p /app/data \
+    && chown nerve:nerve /app/data \
+    && chmod 700 /app/data
 USER nerve
+ENV NERVE_DB_PATH=/app/data/nerve.db
 
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000

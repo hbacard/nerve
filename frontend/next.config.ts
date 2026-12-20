@@ -18,10 +18,14 @@ const nextConfig: NextConfig = {
     },
   },
 
-  // Forward /api/chat from the browser to FastAPI.
+  // Forward /api/chat and /api/conversations from the browser to FastAPI.
   // The browser only ever talks to Next.js, so no CORS setup is needed.
   async rewrites() {
-    return [{ source: "/api/chat", destination: `${backendUrl}/chat` }];
+    return [
+      { source: "/api/chat", destination: `${backendUrl}/chat` },
+      { source: "/api/conversations", destination: `${backendUrl}/conversations` },
+      { source: "/api/conversations/:id", destination: `${backendUrl}/conversations/:id` },
+    ];
   },
 };
 

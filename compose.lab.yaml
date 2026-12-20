@@ -2,6 +2,11 @@
 # Use together with compose.yaml:
 #   docker compose -f compose.yaml -f compose.lab.yaml up -d --build
 services:
+  backend:
+    environment:
+      # Caddy names the signed-in user in this header: each user only sees their own conversations.
+      NERVE_USER_HEADER: X-Nerve-User
+
   frontend:
     # The UI is no longer published on the host: everyone goes through Caddy.
     ports: !reset []

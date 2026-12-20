@@ -6,6 +6,15 @@ __pycache__/
 .venv/
 .env
 !.env.example
+
+# Conversations database: it holds every chat, never commit it
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
 *.log
 /agents/*
 !/agents/README.md

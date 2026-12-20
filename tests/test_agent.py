@@ -21,7 +21,7 @@ def test_settings_from_env(monkeypatch):
 
 
 def test_settings_defaults(monkeypatch):
-    for name in ("MODEL_NAME", "BASE_URL", "API_KEY", "NERVE_AGENT"):
+    for name in ("MODEL_NAME", "BASE_URL", "API_KEY", "NERVE_AGENT", "NERVE_DB_PATH", "NERVE_USER_HEADER"):
         monkeypatch.delenv(name, raising=False)
 
     assert Settings.from_env() == Settings()
