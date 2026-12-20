@@ -22,7 +22,7 @@ def model_from_settings(settings: Settings | None = None) -> OpenAIChatModel:
     settings = settings or Settings.from_env()
     return OpenAIChatModel(
         settings.model_name,
-        provider=OpenAIProvider(base_url=settings.base_url, api_key=settings.api_key),
+        provider=OpenAIProvider(base_url=settings.base_url, api_key=settings.api_key.get_secret_value()),
     )
 
 

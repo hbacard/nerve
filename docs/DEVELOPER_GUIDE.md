@@ -68,9 +68,12 @@ nerve/
 
 ### The backend (`nerve/`)
 
-- **`config.py`**: loads the project's `.env` with python-dotenv when imported (variables already set in the
-  environment win; `NERVE_ENV_FILE` points at another file, or turns loading off when empty). `Settings.from_env()`
-  then reads `MODEL_NAME`, `BASE_URL`, `API_KEY`, `NERVE_AGENT`, `NERVE_DB_PATH` and `NERVE_USER_HEADER`.
+- **`config.py`**: `Settings` is a [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)
+  class. `Settings.from_env()` reads `MODEL_NAME`, `BASE_URL`, `API_KEY`, `NERVE_AGENT`, `NERVE_DB_PATH` and
+  `NERVE_USER_HEADER` from the environment and from the project's `.env` (real environment variables win; an empty
+  value counts as unset; `NERVE_ENV_FILE` points at another file, or reads none when empty). It does not change
+  `os.environ`. Values are checked at startup: a `BASE_URL` without `http://`, say, stops the backend with a message
+  naming the variable. `API_KEY` is a `SecretStr`, shown as `**********` if the settings are ever printed or logged.
 - **`agent.py`**:
   - `model_from_settings()` builds an `OpenAIChatModel` for any OpenAI-compatible server;
   - `default_agent()` is the built-in assistant;
@@ -273,6 +276,8 @@ If the Next.js terminal shows `ECONNREFUSED ::1:8000`, use `BACKEND_URL=http://1
 | The agent never uses its tools      | the model does not support tool calling      | try a model with tool support (`qwen3`, `llama3.1`)           |
 | "The stored conversation has changed" | another tab added messages first           | click Reload: the conversation reopens with all its messages  |
 | Sidebar says the server answered 401 | `NERVE_USER_HEADER` is set without a proxy  | unset it in development: it is for lab mode only              |
+| Backend stops at start: `validation error for Settings` | a setting has a wrong value | the message names the variable and what it expects |
+| A `.env` value seems ignored        | the same variable is exported in your shell  | `echo $MODEL_NAME`; `unset MODEL_NAME`: the shell wins over `.env` |
 
 To test the backend alone, without the browser:
 

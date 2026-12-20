@@ -1,34 +1,32 @@
-"""Settings, read from environment variables and from the project's `.env` file."""
+"""Settings, read from environment variables and from the project's `.env` file, and checked at startup."""
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
 from pathlib import Path
 
-from dotenv import load_dotenv
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 
 
-def load_env_file() -> None:
-    """Load the `.env` file into the environment, so `uvicorn nerve.app:app` picks up its settings.
+class Settings(BaseSettings):
+    """Backend settings. Each field is read from the environment variable of the same name in capitals.
 
-    Variables already set in the real environment win over the file. `NERVE_ENV_FILE` points at
-    another file; set it to an empty value to load none (the tests do). In Docker the image has no
-    `.env` (see `.dockerignore`): Compose passes the settings instead.
+    Values come, from strongest to weakest: arguments passed to `Settings(...)`, real environment
+    variables, the `.env` file (only with `Settings.from_env()`), then the defaults below. An empty
+    variable (`NERVE_AGENT=`) counts as unset. A wrong value stops the backend at startup with a
+    message naming the variable.
     """
-    env_file = os.getenv("NERVE_ENV_FILE", str(PROJECT_ROOT / ".env"))
-    if env_file:
-        load_dotenv(env_file, override=False)
 
-
-load_env_file()
-
-
-@dataclass(frozen=True)
-class Settings:
-    """Backend settings. Every field has an environment variable of the same name in capitals."""
+    model_config = SettingsConfigDict(
+        env_ignore_empty=True,
+        extra="ignore",  # .env also holds settings for Docker Compose and Caddy
+        frozen=True,
+        protected_namespaces=(),  # allow a field called model_name
+    )
 
     model_name: str = "llama3.2"
     """Model name on the OpenAI-compatible server (`MODEL_NAME`)."""
@@ -36,11 +34,11 @@ class Settings:
     base_url: str = "http://localhost:11434/v1"
     """Address of the OpenAI-compatible server: Ollama, vLLM, LiteLLM... (`BASE_URL`)."""
 
-    api_key: str = "not-needed"
-    """Key for the model server, if it needs one (`API_KEY`)."""
+    api_key: SecretStr = SecretStr("not-needed")
+    """Key for the model server, if it needs one (`API_KEY`). Hidden when the settings are printed."""
 
     nerve_agent: str | None = None
-    """Your own agent, as `package.module:attribute` (`NERVE_AGENT`). Empty: use the built-in agent."""
+    """Your own agent, as `package.module:attribute` (`NERVE_AGENT`). Unset: use the built-in agent."""
 
     nerve_db_path: str = "data/nerve.db"
     """SQLite file where conversations are saved (`NERVE_DB_PATH`). Keep it out of git: it holds all chats."""
@@ -48,18 +46,31 @@ class Settings:
     nerve_user_header: str | None = None
     """Request header naming the signed-in user, set by a trusted reverse proxy (`NERVE_USER_HEADER`).
 
-    Each user then only sees their own conversations. Empty: single-user mode, everything belongs to "local".
+    Each user then only sees their own conversations. Unset: single-user mode, everything belongs to "local".
     Only set it when the backend is reachable through that proxy alone, as in `compose.lab.yaml`.
     """
 
+    @field_validator("base_url")
+    @classmethod
+    def _check_base_url(cls, value: str) -> str:
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://, e.g. http://localhost:11434/v1")
+        return value.rstrip("/")
+
+    @field_validator("nerve_agent")
+    @classmethod
+    def _check_agent(cls, value: str | None) -> str | None:
+        if value is not None and value.count(":") != 1:
+            raise ValueError("must look like package.module:attribute, e.g. agents.lab:agent")
+        return value
+
     @classmethod
     def from_env(cls) -> Settings:
-        defaults = cls()
-        return cls(
-            model_name=os.getenv("MODEL_NAME", defaults.model_name),
-            base_url=os.getenv("BASE_URL", defaults.base_url),
-            api_key=os.getenv("API_KEY", defaults.api_key),
-            nerve_agent=os.getenv("NERVE_AGENT") or None,
-            nerve_db_path=os.getenv("NERVE_DB_PATH") or defaults.nerve_db_path,
-            nerve_user_header=os.getenv("NERVE_USER_HEADER") or None,
-        )
+        """The settings from the environment and the `.env` file.
+
+        The file is the project's `.env`, or the one `NERVE_ENV_FILE` names; an empty `NERVE_ENV_FILE`
+        reads no file (the tests do this). In Docker the image has no `.env` (see `.dockerignore`):
+        Compose passes the settings as environment variables instead.
+        """
+        env_file = os.getenv("NERVE_ENV_FILE", str(DEFAULT_ENV_FILE))
+        return cls(_env_file=env_file or None)  # type: ignore[call-arg]

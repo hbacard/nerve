@@ -1,10 +1,13 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from pydantic_ai import Agent
 
 from nerve.agent import default_agent, load_agent, resolve_agent
 from nerve.app import create_app
-from nerve.config import Settings, load_env_file
+from nerve.config import Settings
 from tests.conftest import chat_body, sse_events
 
 
@@ -73,24 +76,57 @@ def test_app_answers_with_the_custom_agent(monkeypatch):
     assert text == "from the factory"
 
 
-def test_env_file_is_loaded_without_overriding_the_environment(tmp_path, monkeypatch):
+def test_env_file_is_read_and_the_environment_wins(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
-    env_file.write_text("MODEL_NAME=from-the-file\nBASE_URL=http://from-the-file/v1\n")
+    env_file.write_text("MODEL_NAME='from-the-file'\nBASE_URL=http://from-the-file/v1\nNERVE_AGENT=\n")
     monkeypatch.setenv("NERVE_ENV_FILE", str(env_file))
     monkeypatch.delenv("MODEL_NAME", raising=False)
     monkeypatch.setenv("BASE_URL", "http://from-the-environment/v1")
 
-    load_env_file()
     settings = Settings.from_env()
 
     assert settings.model_name == "from-the-file"
     assert settings.base_url == "http://from-the-environment/v1"
+    assert settings.nerve_agent is None  # empty means unset
 
 
-def test_env_file_can_be_turned_off(tmp_path, monkeypatch):
+def test_env_file_does_not_change_the_process_environment(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text("MODEL_NAME=from-the-file\n")
+    monkeypatch.setenv("NERVE_ENV_FILE", str(env_file))
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+
+    Settings.from_env()
+
+    assert "MODEL_NAME" not in os.environ
+
+
+def test_env_file_can_be_turned_off(monkeypatch):
     monkeypatch.setenv("NERVE_ENV_FILE", "")
     monkeypatch.delenv("MODEL_NAME", raising=False)
 
-    load_env_file()
+    assert Settings.from_env().model_name == "llama3.2"
 
-    assert Settings.from_env().model_name == Settings().model_name
+
+def test_api_key_is_hidden_when_printed():
+    settings = Settings(api_key="sk-secret")
+
+    assert "sk-secret" not in repr(settings)
+    assert settings.api_key.get_secret_value() == "sk-secret"
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "message"),
+    [
+        ("BASE_URL", "localhost:11434", "http://"),
+        ("NERVE_AGENT", "agents.lab", "package.module:attribute"),
+    ],
+)
+def test_wrong_settings_stop_the_backend_with_a_clear_message(monkeypatch, variable, value, message):
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(ValidationError) as error:
+        Settings()
+
+    assert variable.lower() in str(error.value)
+    assert message in str(error.value)
