@@ -1,22 +1,32 @@
-import json
-from fastapi import FastAPI
+import os
 
+from fastapi import FastAPI
+from starlette.requests import Request
+from starlette.responses import Response
 
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.ui.vercel_ai import VercelAIAdapter
 
+# 1. The model: any OpenAI-compatible server (Ollama, vLLM, LiteLLM proxy).
 model = OpenAIChatModel(
-    "ornith-1.5:9b",
-    provider=OpenAIProvider(base_url="http://localhost:11434/v1", api_key="x"),
+    os.getenv("MODEL_NAME", "ornith-1.5:9b"),
+    provider=OpenAIProvider(
+        base_url=os.getenv("BASE_URL", "http://localhost:11434/v1"),  # Ollama default
+        api_key=os.getenv("API_KEY", "not-needed"),
+    ),
 )
-app = FastAPI(title="my-app")
+
+# 2. The agent: your harness lives here (instructions, tools, ...).
+agent = Agent(model, instructions="You are a helpful assistant.")
+
+# 3. The web app.
+app = FastAPI()
 
 
-agent = Agent(model)
-
-@app.post("/agent")
-async def run_agent(input: str):
-    agent_response = await agent.run(user_prompt=input, output_type=str)
-    
-    return agent_response.output
+@app.post("/chat")
+async def chat(request: Request) -> Response:
+    # Reads the messages the UI sent, runs the agent,
+    # and streams the answer back in the Vercel AI format.
+    return await VercelAIAdapter.dispatch_request(request, agent=agent, sdk_version=6)
