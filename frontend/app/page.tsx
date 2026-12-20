@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import { Streamdown } from "streamdown";
+import { code } from "@streamdown/code";
 
 export default function Page() {
   // useChat keeps the message list and streams each answer into it as it arrives.
@@ -37,7 +39,7 @@ export default function Page() {
           )}
 
           <div className="space-y-6">
-            {messages.map((m) =>
+            {messages.map((m, index) =>
               m.role === "user" ? (
                 // User: grey bubble on the right
                 <div key={m.id} className="flex justify-end">
@@ -50,7 +52,19 @@ export default function Page() {
                 <div key={m.id} className="space-y-3">
                   {m.parts.map((p, i) => {
                     if (p.type === "reasoning") return <Thoughts key={i} text={p.text} streaming={p.state === "streaming"} />;
-                    if (p.type === "text") return <div key={i} className="leading-7 whitespace-pre-wrap">{p.text}</div>;
+                    if (p.type === "text")
+                      return (
+                        // Streamdown turns the Markdown into HTML (titles, lists, tables, code with colours).
+                        // isAnimating tells it the text is still arriving, so half-written Markdown stays tidy.
+                        <Streamdown
+                          key={i}
+                          plugins={{ code }}
+                          isAnimating={busy && index === messages.length - 1}
+                          className="leading-7"
+                        >
+                          {p.text}
+                        </Streamdown>
+                      );
                     return null;
                   })}
                 </div>
