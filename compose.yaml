@@ -1,0 +1,43 @@
+# Nerve with Docker Compose.
+#   Single user (default):  docker compose up -d --build        -> http://127.0.0.1:3000
+#   Lab / VPN (HTTPS+auth): docker compose -f compose.yaml -f compose.lab.yaml up -d --build
+# Settings come from the .env file next to this one (copy .env.example).
+name: nerve
+
+services:
+  backend:
+    build: .
+    environment:
+      MODEL_NAME: ${MODEL_NAME:-llama3.2}
+      BASE_URL: ${BASE_URL:-http://host.docker.internal:11434/v1}
+      API_KEY: ${API_KEY:-not-needed}
+    extra_hosts:
+      # Lets the container reach a model server running on the host (Ollama, vLLM, LiteLLM).
+      - "host.docker.internal:host-gateway"
+    # No "ports": the backend is only reachable from the frontend, inside Docker's network.
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8000
+    ports:
+      # Bound to 127.0.0.1: only this machine can open the UI.
+      - "127.0.0.1:${NERVE_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional: run Ollama in Docker too.  docker compose --profile ollama up -d
+  # Then set BASE_URL=http://ollama:11434/v1 in .env.
+  ollama:
+    image: ollama/ollama
+    profiles: ["ollama"]
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  ollama:

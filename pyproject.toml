@@ -1,7 +1,7 @@
 [project]
-name = "hands-on-fastapi"
+name = "nerve"
 version = "0.1.0"
-description = "Default template for PDM package"
+description = "A clean, self-hosted chat UI for Pydantic AI agents on local or OpenAI-compatible LLMs"
 authors = [
     {name = "Hugo Bacard",email = "hbacard@pm.me"},
 ]

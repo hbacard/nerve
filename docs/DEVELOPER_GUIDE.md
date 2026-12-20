@@ -1,165 +1,184 @@
-# Guide du développeur
+# Developer guide
 
-Ce guide explique comment le projet est construit, pour pouvoir le modifier sans tout casser.
-Pour simplement lancer l'application, voir le [README](../README.md).
+How Nerve is built, so you can change it without breaking it.
+To just run it, see the [README](../README.md). To deploy it, see the [production guide](PRODUCTION_GUIDE.md).
 
-## 1. Vue d'ensemble
+## 1. Overview
 
-Le projet a deux parties qui tournent en même temps, chacune dans son terminal :
+Two parts run side by side, each in its own terminal during development:
 
-| Partie   | Techno                     | Port   | Rôle                                                      |
-|----------|----------------------------|--------|-----------------------------------------------------------|
-| Backend  | FastAPI + Pydantic AI      | `8000` | reçoit les messages, fait tourner l'agent, renvoie le flux |
-| Frontend | Next.js + React + Tailwind | `3000` | affiche la conversation dans le navigateur                 |
+| Part     | Stack                      | Port   | Role                                                   |
+|----------|----------------------------|--------|--------------------------------------------------------|
+| Backend  | FastAPI + Pydantic AI      | `8000` | receives messages, runs the agent, streams the answer  |
+| Frontend | Next.js + React + Tailwind | `3000` | shows the conversation in the browser                  |
 
-Le chemin d'un message :
+The path of one message:
 
-1. Tu écris dans la page (`frontend/app/page.tsx`). Le hook `useChat` envoie la conversation en `POST /api/chat`.
-2. Next.js ne traite pas lui-même `/api/chat` : il le **relaie** vers `http://localhost:8000/chat` (règle `rewrites` dans `frontend/next.config.ts`). Le navigateur ne parle donc qu'à Next.js, sans souci de CORS.
-3. FastAPI (`main.py`) passe la requête à `VercelAIAdapter`, qui lit les messages, lance l'agent et renvoie la réponse en **SSE** (Server-Sent Events) : une suite de petits événements `data: {...}`.
-4. `useChat` reçoit ces événements et met à jour la page au fur et à mesure.
+1. You type in the page (`frontend/app/page.tsx`). The `useChat` hook sends the conversation as `POST /api/chat`.
+2. Next.js does not handle `/api/chat` itself: it **forwards** it to the backend (the `rewrites` rule in `frontend/next.config.ts`). The browser only ever talks to Next.js, so there is no CORS to configure.
+3. FastAPI (`main.py`) hands the request to `VercelAIAdapter`, which reads the messages, runs the agent and returns the answer as **SSE** (Server-Sent Events): a series of small `data: {...}` events.
+4. `useChat` reads these events and updates the page as they arrive.
 
-Les principaux événements du flux :
+The main events in the stream:
 
-| Événement           | Contenu                                  | Affiché comme                 |
-|---------------------|------------------------------------------|-------------------------------|
-| `reasoning-delta`   | un morceau de la réflexion du modèle     | bloc « Voir la réflexion »     |
-| `text-delta`        | un morceau de la réponse                 | Markdown rendu par Streamdown |
-| `finish`            | fin de la réponse                        | le bouton Stop redevient Envoyer |
+| Event             | Content                           | Shown as                          |
+|-------------------|-----------------------------------|-----------------------------------|
+| `reasoning-delta` | a piece of the model's reasoning  | the "Show thinking" block         |
+| `text-delta`      | a piece of the answer             | Markdown rendered by Streamdown   |
+| `finish`          | end of the answer                 | the Stop button turns back to Send |
 
-## 2. Les fichiers
+## 2. Files
 
 ```
-hands-on-fastapi/
-├── main.py                  # backend : modèle, agent, route /chat
-├── pyproject.toml           # dépendances Python
-├── docs/DEVELOPER_GUIDE.md  # ce guide
+nerve/
+├── main.py                  # backend: model, agent, /chat and /health routes
+├── pyproject.toml, uv.lock  # Python dependencies (managed with uv)
+├── Dockerfile               # backend image
+├── compose.yaml             # deployment, single-user mode
+├── compose.lab.yaml         # deployment, lab / VPN mode (adds Caddy)
+├── deploy/Caddyfile         # HTTPS + password for lab mode
+├── .env.example             # deployment settings, copy to .env
+├── docs/
 └── frontend/
-    ├── next.config.ts       # Tailwind (Turbopack) + relais /api/chat → FastAPI
-    ├── package.json         # dépendances JavaScript
+    ├── Dockerfile           # frontend image (Next.js standalone build)
+    ├── next.config.ts       # Tailwind (Turbopack), standalone output, /api/chat → backend
+    ├── package.json         # JavaScript dependencies
     └── app/
-        ├── layout.tsx       # squelette HTML commun, polices
-        ├── globals.css      # Tailwind, couleurs du thème
-        └── page.tsx         # toute l'interface de chat
+        ├── layout.tsx       # shared HTML skeleton, fonts
+        ├── globals.css      # Tailwind, theme colours
+        └── page.tsx         # the whole chat interface
 ```
 
 ### `main.py`
 
-Trois blocs, dans l'ordre :
+Three blocks, in order:
 
-1. **Le modèle** : `OpenAIChatModel` + `OpenAIProvider(base_url=...)`. N'importe quel serveur qui parle l'API OpenAI convient.
-2. **L'agent** : `Agent(model, instructions=...)`. C'est ici que vit ton « harness » : instructions, outils, etc.
-3. **La route** : `POST /chat`, qui délègue tout à `VercelAIAdapter.dispatch_request(...)`.
+1. **The model**: `OpenAIChatModel` + `OpenAIProvider(base_url=...)`. Any server that speaks the OpenAI API works.
+2. **The agent**: `Agent(model, instructions=...)`. This is where your harness lives: instructions, tools, and so on.
+3. **The routes**: `POST /chat` delegates everything to `VercelAIAdapter.dispatch_request(...)`; `GET /health` lets Docker check the backend is up.
 
 ### `frontend/app/page.tsx`
 
-- `useChat(...)` fournit `messages`, `sendMessage`, `status`, `stop` et `error`.
-- Chaque message a une liste de **parts** (`m.parts`). On affiche les parts `text` avec `<Streamdown>` et les parts `reasoning` avec le composant `Thoughts`.
-- `status` vaut `submitted` (requête envoyée), `streaming` (réponse en cours), `ready` ou `error`.
-- `chatId` est l'identifiant de la conversation. « Nouvelle conversation » en génère un nouveau : `useChat` repart alors d'une liste de messages vide. (Les conversations ne sont pas encore sauvegardées.)
-- Sous chaque réponse terminée, `CopyButton` copie `answerText(m)` : toutes les parts `text` du message, en Markdown brut, sans la réflexion. La dernière réponse montre toujours ses boutons, les plus anciennes seulement au survol.
+- `useChat(...)` provides `messages`, `sendMessage`, `status`, `stop` and `error`.
+- Each message is a list of **parts** (`m.parts`). `text` parts are rendered with `<Streamdown>`, `reasoning` parts with the `Thoughts` component.
+- `status` is `submitted` (request sent), `streaming` (answer arriving), `ready` or `error`.
+- `chatId` identifies the conversation. "New chat" generates a new one, and `useChat` starts again from an empty message list. (Conversations are not saved yet.)
+- Under each finished answer, `CopyButton` copies `answerText(m)`: every `text` part of the message as raw Markdown, without the reasoning. The latest answer always shows its actions; older ones only on hover.
 
-## 3. Tâches courantes
+## 3. Common tasks
 
-### Changer de modèle ou de serveur
+### Change the model or the server
 
-Sans toucher au code, avec les variables d'environnement :
+No code change needed, just environment variables:
 
 ```bash
-# Ollama (par défaut)
+# Ollama (default)
 MODEL_NAME=qwen3:8b uv run uvicorn main:app --reload --port 8000
 
-# vLLM (attention : vLLM écoute aussi sur 8000 par défaut, lance-le sur un autre port)
+# vLLM (careful: vLLM also defaults to port 8000, start it on another port)
 MODEL_NAME=Qwen/Qwen3-8B BASE_URL=http://localhost:8001/v1 uv run uvicorn main:app --reload --port 8000
 
-# Proxy LiteLLM
+# LiteLLM proxy
 MODEL_NAME=gpt-4o BASE_URL=http://localhost:4000/v1 API_KEY=sk-... uv run uvicorn main:app --reload --port 8000
 ```
 
-### Changer le comportement de l'agent
+### Change how the agent behaves
 
-Modifie `instructions=` dans `main.py`. Avec `--reload`, uvicorn redémarre tout seul.
+Edit `instructions=` in `main.py`. With `--reload`, uvicorn restarts by itself.
 
-### Donner un outil à l'agent
+### Give the agent a tool
 
-Un outil est une simple fonction Python décorée :
+A tool is a plain decorated Python function:
 
 ```python
 @agent.tool_plain
-def heure_actuelle() -> str:
-    """Donne l'heure actuelle."""  # la docstring est lue par le modèle
+def current_time() -> str:
+    """Return the current time."""  # the model reads the docstring
     from datetime import datetime
     return datetime.now().strftime("%H:%M")
 ```
 
-Le modèle doit savoir appeler des outils (c'est le cas de `qwen3`, `llama3.1` et suivants, par exemple).
-Pour l'instant, la page n'affiche pas les appels d'outils : seulement la réponse finale.
+The model must support tool calling (`qwen3`, `llama3.1` and later do, for example).
+The page does not show tool calls yet, only the final answer.
 
-### Changer le port du backend
+### Add a Python or JavaScript dependency
 
-Le port apparaît à deux endroits qui doivent rester d'accord :
+```bash
+uv add some-package            # updates pyproject.toml and uv.lock
+cd frontend && npm install pkg # updates package.json and package-lock.json
+```
 
-- la commande `uvicorn ... --port 8000` ;
-- la destination du `rewrites` dans `frontend/next.config.ts`.
+Commit the lock files: the Docker images install exactly what they contain.
 
-Après une modification de `next.config.ts`, il faut **arrêter et relancer** `npm run dev`.
+### Change the backend port or address
 
-### Modifier l'apparence
+The frontend finds the backend through the `BACKEND_URL` variable, read in `frontend/next.config.ts`
+(default `http://localhost:8000`). Rewrites are fixed when Next.js starts in development and when it is built in production, so:
 
-Les styles sont des classes Tailwind directement dans `page.tsx` (`rounded-3xl`, `bg-neutral-100`...).
-Les couleurs du thème (clair et sombre) sont dans `frontend/app/globals.css`.
+- in development, restart `npm run dev` after changing it: `BACKEND_URL=http://localhost:8023 npm run dev`;
+- in Docker, it is a build argument (`http://backend:8000` in `compose.yaml`), so rebuild with `--build`.
 
-## 4. Pièges connus (à lire avant de toucher la config)
+### Change the look
 
-**La règle Tailwind de `next.config.ts`.**
-Avec cette version de Next.js, Tailwind passe par le loader `@tailwindcss/turbopack`, déclaré dans `turbopack.rules`.
-Si cette règle disparaît, aucune classe ne s'applique et tout se retrouve collé en haut à gauche.
+Styles are Tailwind classes written directly in `page.tsx` (`rounded-3xl`, `bg-neutral-100`, ...).
+Theme colours (light and dark) live in `frontend/app/globals.css`.
 
-**L'en-tête `no-transform` dans `main.py`.**
-Next.js compresse (gzip) les réponses qu'il relaie, et le compresseur attend la fin de la réponse avant d'envoyer quoi que ce soit.
-La route `/chat` renvoie donc `Cache-Control: no-cache, no-transform` pour désactiver la compression sur cette réponse.
-Sans cet en-tête, le texte apparaît d'un seul coup au lieu de mot par mot.
+## 4. Known pitfalls (read before touching the config)
 
-**Les lignes `@source` de `globals.css`.**
-Tailwind ne génère que les classes qu'il trouve dans le code. Les lignes `@source "../node_modules/streamdown/..."` lui disent de lire aussi le code de Streamdown.
-Sans elles, le Markdown et les blocs de code perdent leur mise en forme.
+**The Tailwind rule in `next.config.ts`.**
+With this version of Next.js, Tailwind goes through the `@tailwindcss/turbopack` loader, declared in `turbopack.rules`.
+If that rule disappears, no class applies and everything ends up stuck in the top-left corner.
 
-**Les couleurs `--muted`, `--border`, etc. de `globals.css`.**
-Streamdown utilise les mêmes noms de couleurs que shadcn/ui. Sans ces variables, les bordures deviennent noires et épaisses.
+**The `no-transform` header in `main.py`.**
+Next.js gzips the responses it forwards, and the compressor waits for the end of the response before sending anything.
+The `/chat` route therefore returns `Cache-Control: no-cache, no-transform` to turn compression off for that response.
+Without it, the text appears all at once instead of word by word. For the same reason, the Caddyfile has no `encode` directive.
 
-**`localhost` contre `127.0.0.1`.**
-Sur macOS, Node essaie parfois `localhost` en IPv6 (`::1`) alors que uvicorn n'écoute qu'en IPv4.
-Si le terminal de Next.js affiche `ECONNREFUSED ::1:8000`, remplace `localhost` par `127.0.0.1` dans `next.config.ts`.
+**The `@source` lines in `globals.css`.**
+Tailwind only generates the classes it finds in the code. The `@source "../node_modules/streamdown/..."` lines tell it to read Streamdown's code too.
+Without them, Markdown and code blocks lose their styling.
 
-## 5. Dépannage
+**The `--muted`, `--border`, ... colours in `globals.css`.**
+Streamdown uses the same colour names as shadcn/ui. Without these variables, borders turn black and thick.
 
-| Symptôme                                   | Cause probable                                   | Que faire                                                        |
-|--------------------------------------------|--------------------------------------------------|------------------------------------------------------------------|
-| Erreur en rouge sous les messages          | modèle introuvable ou serveur de modèle arrêté   | `ollama list`, vérifier `MODEL_NAME` et `BASE_URL`               |
-| Aucune réponse, aucune erreur              | le relais n'atteint pas FastAPI                  | vérifier le port (section 3) et le terminal de `npm run dev`     |
-| Le texte arrive d'un seul coup             | compression du relais                            | vérifier l'en-tête `no-transform` dans `main.py`                 |
-| Page sans style                            | règle Tailwind absente de `next.config.ts`       | voir la section 4                                                |
-| Pas de bloc « Voir la réflexion »          | le modèle ne réfléchit pas                       | `ollama show <modèle>` doit lister `thinking`                    |
+**Fonts come from the `geist` package, not Google Fonts.**
+`next/font/google` downloads fonts at build time, which fails on machines without internet access.
+The `geist` npm package bundles them, so the build works offline.
 
-Pour tester le backend seul, sans le navigateur :
+**`localhost` versus `127.0.0.1`.**
+On macOS, Node sometimes tries `localhost` over IPv6 (`::1`) while uvicorn only listens on IPv4.
+If the Next.js terminal shows `ECONNREFUSED ::1:8000`, use `BACKEND_URL=http://127.0.0.1:8000`.
+
+## 5. Troubleshooting
+
+| Symptom                             | Likely cause                                 | What to do                                                    |
+|-------------------------------------|----------------------------------------------|---------------------------------------------------------------|
+| Red error under the messages        | model not found or model server stopped      | `ollama list`, check `MODEL_NAME` and `BASE_URL`              |
+| No answer and no error              | the forwarding does not reach FastAPI        | check `BACKEND_URL` / the port, and the `npm run dev` terminal |
+| Text arrives all at once            | the proxy compresses the stream              | check the `no-transform` header in `main.py`                  |
+| Page without styles                 | Tailwind rule missing from `next.config.ts`  | see section 4                                                 |
+| No "Show thinking" block            | the model does not reason                    | `ollama show <model>` should list `thinking`                  |
+
+To test the backend alone, without the browser:
 
 ```bash
 curl -N http://127.0.0.1:8000/chat \
   -H 'content-type: application/json' \
-  -d '{"trigger":"submit-message","id":"c1","messages":[{"id":"m1","role":"user","parts":[{"type":"text","text":"Bonjour"}]}]}'
+  -d '{"trigger":"submit-message","id":"c1","messages":[{"id":"m1","role":"user","parts":[{"type":"text","text":"Hello"}]}]}'
 ```
 
-Si tu vois défiler des lignes `data: {"type":"text-delta",...}`, le backend fonctionne et le problème est côté frontend.
+If `data: {"type":"text-delta",...}` lines scroll by, the backend works and the problem is on the frontend side.
 
-## 6. Façon de travailler avec git
+## 6. Git workflow
 
-Une branche par changement, puis merge dans `main` une fois testé :
+One branch per change, merged into `main` once tested:
 
 ```bash
-git checkout -b feat/ma-fonctionnalite   # ou fix/..., docs/...
-# ... modifications, test ...
-git add -A && git commit -m "Ce que fait le changement"
-git checkout main && git merge feat/ma-fonctionnalite
+git checkout -b feat/my-feature   # or fix/..., docs/..., chore/...
+# ... change, test ...
+git add -A && git commit -m "What the change does"
+git checkout main && git merge feat/my-feature
 ```
 
-Préfixes utilisés : `feat/` (nouvelle fonctionnalité), `fix/` (correction), `docs/` (documentation).
+Prefixes: `feat/` (new feature), `fix/` (bug fix), `docs/` (documentation), `chore/` (maintenance, renaming, tooling).
+Commit messages are written in English, in the imperative ("Add ...", "Fix ...").

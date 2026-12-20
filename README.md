@@ -1,33 +1,36 @@
-# hands-on-fastapi
+# Nerve
 
-Une interface de chat (style Claude) pour un agent **Pydantic AI**, servi par **FastAPI** et affiché avec **Next.js**.
-Le modèle tourne sur n'importe quel serveur compatible OpenAI : Ollama, vLLM ou un proxy LiteLLM.
+A clean, self-hosted chat interface for **Pydantic AI** agents, served by **FastAPI** and rendered with **Next.js**.
+Bring your own model: anything that speaks the OpenAI API works — Ollama, vLLM, or a LiteLLM proxy.
+
+> *In category theory, the nerve of a category is the simplicial set built from its chains of arrows — objects of Δ, the finite ordinals. Here it is the part of your stack that carries the signals between you and your agents.*
 
 ```
-Navigateur (Next.js)  →  /api/chat  →  FastAPI /chat  →  Agent Pydantic AI  →  Ollama / vLLM / LiteLLM
-                      ←  réponse en streaming  ←
+Browser (Next.js)  →  /api/chat  →  FastAPI /chat  →  Pydantic AI agent  →  Ollama / vLLM / LiteLLM
+                   ←  streamed answer  ←
 ```
 
-## Fonctionnalités
+## Features
 
-- Réponses affichées en streaming, mot par mot
-- Markdown et code coloré (tous langages), tableaux, boutons copier / télécharger sur le code
-- Réflexion du modèle repliable (« Voir la réflexion ») pour les modèles qui réfléchissent
-- Bouton « Nouvelle conversation » et bouton « Copier » pour récupérer toute une réponse en Markdown
-- Mode clair / sombre automatique
+- Answers stream in word by word
+- Markdown rendering: headings, lists, tables, syntax-highlighted code in any language, with copy / download buttons
+- Collapsible model reasoning ("Show thinking") for models that think
+- "New chat" button, and "Copy" to grab a whole answer as Markdown
+- Automatic light / dark mode
+- Docker Compose deployment for a single user or a lab network
 
-## Démarrage rapide
+## Quick start (development)
 
-Il faut **Python 3.12+**, **Node.js 20+** et un serveur de modèle (par exemple [Ollama](https://ollama.com) avec un modèle téléchargé).
+You need **Python 3.12+** with [uv](https://docs.astral.sh/uv/), **Node.js 20+**, and a model server — for example [Ollama](https://ollama.com) with a model pulled (`ollama pull llama3.2`).
 
-**1. Backend** (à la racine du projet)
+**1. Backend** — from the project root:
 
 ```bash
-uv sync                                   # ou : pdm install
-uv run uvicorn main:app --reload --port 8000
+uv sync
+MODEL_NAME=llama3.2 uv run uvicorn main:app --reload --port 8000
 ```
 
-**2. Frontend** (dans un deuxième terminal)
+**2. Frontend** — in a second terminal:
 
 ```bash
 cd frontend
@@ -35,24 +38,39 @@ npm install
 npm run dev
 ```
 
-Ouvre ensuite <http://localhost:3000>.
+Then open <http://localhost:3000>.
 
-## Choisir le modèle
+## Choosing the model
 
-Le backend lit trois variables d'environnement :
+The backend reads three environment variables:
 
-| Variable     | Rôle                                  | Valeur par défaut            |
-|--------------|---------------------------------------|------------------------------|
-| `MODEL_NAME` | nom du modèle sur le serveur          | `ornith-1.5:9b`              |
-| `BASE_URL`   | adresse du serveur compatible OpenAI  | `http://localhost:11434/v1`  |
-| `API_KEY`    | clé, si le serveur en demande une     | `not-needed`                 |
+| Variable     | Purpose                                  | Default                     |
+|--------------|------------------------------------------|-----------------------------|
+| `MODEL_NAME` | model name on the server                 | `llama3.2`                  |
+| `BASE_URL`   | address of the OpenAI-compatible server  | `http://localhost:11434/v1` |
+| `API_KEY`    | key, if the server needs one             | `not-needed`                |
 
-Exemple avec un proxy LiteLLM :
+Example with a LiteLLM proxy:
 
 ```bash
 MODEL_NAME=gpt-4o BASE_URL=http://localhost:4000/v1 API_KEY=sk-... uv run uvicorn main:app --reload --port 8000
 ```
 
-## Pour aller plus loin
+## Deploying
 
-Le [guide du développeur](docs/DEVELOPER_GUIDE.md) explique comment le projet fonctionne, comment le modifier et comment résoudre les problèmes courants.
+```bash
+cp .env.example .env        # set MODEL_NAME and BASE_URL
+docker compose up -d --build
+```
+
+This serves Nerve on <http://127.0.0.1:3000> for the local machine only.
+For a lab or VPN with HTTPS and a password, see the [production guide](docs/PRODUCTION_GUIDE.md).
+
+## Documentation
+
+- [Developer guide](docs/DEVELOPER_GUIDE.md) — how the project works, how to change it, known pitfalls, troubleshooting
+- [Production guide](docs/PRODUCTION_GUIDE.md) — Docker Compose deployment for private and lab use
+
+## License
+
+[MIT](LICENSE)

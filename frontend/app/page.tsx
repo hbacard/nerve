@@ -40,14 +40,14 @@ export default function Page() {
     <main className="flex h-dvh flex-col bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
       {/* Top bar */}
       <header className="flex items-center justify-between px-4 py-3">
-        <span className="font-semibold tracking-tight">Agent</span>
+        <span className="font-semibold tracking-tight">Nerve</span>
         <button
           onClick={newChat}
           disabled={messages.length === 0}
           className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-neutral-600 transition hover:bg-neutral-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-neutral-300 dark:hover:bg-neutral-800"
         >
           <PlusIcon />
-          Nouvelle conversation
+          New chat
         </button>
       </header>
 
@@ -56,8 +56,8 @@ export default function Page() {
         <div className="mx-auto w-full max-w-3xl px-4 py-8">
           {messages.length === 0 && (
             <div className="mt-[25vh] text-center">
-              <h1 className="text-3xl font-semibold tracking-tight">Comment puis-je aider ?</h1>
-              <p className="mt-2 text-neutral-500">Pose une question pour commencer.</p>
+              <h1 className="text-3xl font-semibold tracking-tight">How can I help?</h1>
+              <p className="mt-2 text-neutral-500">Ask anything to get started.</p>
             </div>
           )}
 
@@ -108,8 +108,8 @@ export default function Page() {
               ),
             )}
 
-            {status === "submitted" && <div className="animate-pulse text-neutral-400">Réflexion…</div>}
-            {error && <p className="text-sm text-red-600">Erreur : {error.message}</p>}
+            {status === "submitted" && <div className="animate-pulse text-neutral-400">Thinking…</div>}
+            {error && <p className="text-sm text-red-600">Error: {error.message}</p>}
             <div ref={bottomRef} />
           </div>
         </div>
@@ -135,7 +135,7 @@ export default function Page() {
               }
             }}
             rows={2}
-            placeholder="Écris ton message…"
+            placeholder="Message Nerve…"
             className="field-sizing-content max-h-60 w-full resize-none bg-transparent px-2 py-1 text-base outline-none placeholder:text-neutral-400"
           />
           <div className="flex justify-end">
@@ -153,12 +153,12 @@ export default function Page() {
                 disabled={!input.trim()}
                 className="rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-30 dark:bg-white dark:text-neutral-900"
               >
-                Envoyer
+                Send
               </button>
             )}
           </div>
         </form>
-        <p className="mt-2 text-center text-xs text-neutral-400">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</p>
+        <p className="mt-2 text-center text-xs text-neutral-400">Enter to send · Shift+Enter for a new line</p>
       </div>
     </main>
   );
@@ -172,7 +172,7 @@ function Thoughts({ text, streaming }: { text: string; streaming: boolean }) {
     <details className="group rounded-2xl border border-neutral-200 px-4 py-2 dark:border-neutral-800">
       <summary className="flex cursor-pointer list-none items-center gap-2 text-sm text-neutral-500 select-none">
         <span className="transition group-open:rotate-90">›</span>
-        <span className={streaming ? "animate-pulse" : ""}>{streaming ? "Réflexion en cours…" : "Voir la réflexion"}</span>
+        <span className={streaming ? "animate-pulse" : ""}>{streaming ? "Thinking…" : "Show thinking"}</span>
       </summary>
       <div className="mt-2 border-l-2 border-neutral-200 pl-3 text-sm leading-6 whitespace-pre-wrap text-neutral-500 dark:border-neutral-700">
         {text}
@@ -189,7 +189,7 @@ function answerText(message: UIMessage): string {
     .trim();
 }
 
-// Copies the text to the clipboard and shows "Copié" for two seconds.
+// Copies the text to the clipboard and shows "Copied" for two seconds.
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -202,11 +202,11 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       onClick={copy}
-      title="Copier la réponse"
+      title="Copy answer"
       className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-      {copied ? "Copié" : "Copier"}
+      {copied ? "Copied" : "Copy"}
     </button>
   );
 }

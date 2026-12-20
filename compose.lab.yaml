@@ -1,0 +1,28 @@
+# Lab / VPN mode: Caddy in front, with HTTPS and a password.
+# Use together with compose.yaml:
+#   docker compose -f compose.yaml -f compose.lab.yaml up -d --build
+services:
+  frontend:
+    # The UI is no longer published on the host: everyone goes through Caddy.
+    ports: !reset []
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      NERVE_DOMAIN: ${NERVE_DOMAIN:?set NERVE_DOMAIN in .env}
+      NERVE_USER: ${NERVE_USER:?set NERVE_USER in .env}
+      NERVE_PASSWORD_HASH: ${NERVE_PASSWORD_HASH:?set NERVE_PASSWORD_HASH in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
