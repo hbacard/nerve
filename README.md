@@ -13,6 +13,7 @@ Navigateur (Next.js)  →  /api/chat  →  FastAPI /chat  →  Agent Pydantic AI
 - Réponses affichées en streaming, mot par mot
 - Markdown et code coloré (tous langages), tableaux, boutons copier / télécharger sur le code
 - Réflexion du modèle repliable (« Voir la réflexion ») pour les modèles qui réfléchissent
+- Bouton « Nouvelle conversation » et bouton « Copier » pour récupérer toute une réponse en Markdown
 - Mode clair / sombre automatique
 
 ## Démarrage rapide

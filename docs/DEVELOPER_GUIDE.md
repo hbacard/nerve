@@ -56,6 +56,8 @@ Trois blocs, dans l'ordre :
 - `useChat(...)` fournit `messages`, `sendMessage`, `status`, `stop` et `error`.
 - Chaque message a une liste de **parts** (`m.parts`). On affiche les parts `text` avec `<Streamdown>` et les parts `reasoning` avec le composant `Thoughts`.
 - `status` vaut `submitted` (requête envoyée), `streaming` (réponse en cours), `ready` ou `error`.
+- `chatId` est l'identifiant de la conversation. « Nouvelle conversation » en génère un nouveau : `useChat` repart alors d'une liste de messages vide. (Les conversations ne sont pas encore sauvegardées.)
+- Sous chaque réponse terminée, `CopyButton` copie `answerText(m)` : toutes les parts `text` du message, en Markdown brut, sans la réflexion. La dernière réponse montre toujours ses boutons, les plus anciennes seulement au survol.
 
 ## 3. Tâches courantes
 
