@@ -5,6 +5,7 @@ schema_version: "1.0.0"
 project:
   name: Nerve
   version: "0.1.0"
+  repository: https://github.com/hbacard/nerve
   license: MIT
   content_type: software
 
@@ -31,6 +32,8 @@ ai_usage:
         - debugging
         - documentation
         - deployment configuration
+        - test writing
+        - continuous integration
         - git operations
       period:
         start: "2026-12-20"
@@ -67,10 +70,12 @@ ai_usage:
     - Docker and Docker Compose deployment files
     - README, developer guide and production guide
     - translation of the interface and documentation from French to English
+    - backend test suite and GitHub Actions CI
+    - pluggable custom agents (NERVE_AGENT) and tool call display
 
   components:
     - name: Backend
-      description: main.py (FastAPI route, Pydantic AI agent, model configuration)
+      description: nerve/ (FastAPI app, agent loading, settings) and examples/
       ai_involvement: AI-generated, reviewed and run by the author
       tools_used: [Claude]
     - name: Frontend
@@ -81,8 +86,12 @@ ai_usage:
       description: Dockerfiles, compose.yaml, compose.lab.yaml, deploy/Caddyfile, .env.example
       ai_involvement: AI-generated
       tools_used: [Claude]
+    - name: Tests and CI
+      description: tests/, .github/workflows/ci.yml
+      ai_involvement: AI-generated; tests run by Claude in its sandbox before each commit
+      tools_used: [Claude]
     - name: Documentation
-      description: README.md, docs/, this declaration
+      description: README.md, docs/ (including screenshots made with a fake model), this declaration
       ai_involvement: AI-generated, reviewed by the author
       tools_used: [Claude]
 
@@ -97,7 +106,7 @@ security:
   review_performed: false
   known_issues: >-
     Nerve has no user accounts yet. Lab mode relies on a shared password set in Caddy.
-    No formal security review or automated tests have been done.
+    No formal security review has been done. Automated tests cover the backend only.
 
 declaration:
   date: "2026-12-20"

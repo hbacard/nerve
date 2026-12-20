@@ -1,33 +1,78 @@
 # Nerve
 
-A clean, self-hosted chat interface for **Pydantic AI** agents, served by **FastAPI** and rendered with **Next.js**.
-Bring your own model: anything that speaks the OpenAI API works — Ollama, vLLM, or a LiteLLM proxy.
+[![CI](https://github.com/hbacard/nerve/actions/workflows/ci.yml/badge.svg)](https://github.com/hbacard/nerve/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![AI declaration](https://img.shields.io/badge/AI%20declaration-aidecl.yaml-8A2BE2.svg)](aidecl.yaml)
+
+**A clean, self-hosted chat interface for your own [Pydantic AI](https://ai.pydantic.dev) agents.**
+
+Write an agent in Python — your instructions, your tools, your model — and Nerve gives it a polished, streaming chat UI.
+Runs on local or OpenAI-compatible models: Ollama, vLLM, or a LiteLLM proxy.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
+  <img alt="Nerve answering a question: collapsed reasoning, a tool call, then a Markdown answer with highlighted Python code and a table" src="docs/images/screenshot-light.png">
+</picture>
 
 > *In category theory, the nerve of a category is the simplicial set built from its chains of arrows — objects of Δ, the finite ordinals. Here it is the part of your stack that carries the signals between you and your agents.*
 
-```
-Browser (Next.js)  →  /api/chat  →  FastAPI /chat  →  Pydantic AI agent  →  Ollama / vLLM / LiteLLM
-                   ←  streamed answer  ←
-```
-
 ## Features
 
+- **Bring your own agent**: any Pydantic AI agent plugs in with one environment variable
 - Answers stream in word by word
-- Markdown rendering: headings, lists, tables, syntax-highlighted code in any language, with copy / download buttons
-- Collapsible model reasoning ("Show thinking") for models that think
-- "New chat" button, and "Copy" to grab a whole answer as Markdown
-- Automatic light / dark mode
-- Docker Compose deployment for a single user or a lab network
+- Markdown rendering: headings, lists, tables, syntax-highlighted code with copy / download buttons
+- Collapsible model reasoning ("Show thinking") and tool calls, with their inputs and outputs
+- "New chat", and "Copy" to grab a whole answer as Markdown
+- Light and dark mode
+- Docker Compose deployment for a single user or a lab network, with HTTPS and a password
+
+## Bring your own agent
+
+Nerve is a UI for **your** agent. Anything that is a Pydantic AI `Agent` works — custom instructions,
+tools that call your own code and services, toolsets, capabilities, another model or provider:
+
+```python
+# agents/lab.py
+from pydantic_ai import Agent
+from nerve.agent import model_from_settings  # reuses MODEL_NAME / BASE_URL / API_KEY
+
+agent = Agent(model_from_settings(), instructions="You are our lab's assistant.")
+
+
+@agent.tool_plain
+def instrument_status(name: str) -> str:
+    """Return the status of a lab instrument."""
+    return lims.status(name)  # your own code
+```
+
+```bash
+NERVE_AGENT=agents.lab:agent uv run uvicorn nerve.app:app --reload --port 8000
+```
+
+`NERVE_AGENT` takes `package.module:attribute`, where the attribute is an agent or a function that returns one.
+Without it, Nerve uses a plain built-in assistant. A complete example lives in [`examples/custom_agent.py`](examples/custom_agent.py),
+and the [developer guide](docs/DEVELOPER_GUIDE.md#3-bring-your-own-agent) covers the details.
+
+## How it works
+
+```
+Browser (Next.js)  →  /api/chat  →  FastAPI /chat  →  your Pydantic AI agent  →  Ollama / vLLM / LiteLLM
+                   ←  streamed answer (Vercel AI data stream)  ←
+```
+
+The FastAPI backend hands each request to Pydantic AI's `VercelAIAdapter`, which runs the agent and streams
+text, reasoning and tool calls back to the Next.js frontend.
 
 ## Quick start (development)
 
-You need **Python 3.12+** with [uv](https://docs.astral.sh/uv/), **Node.js 20+**, and a model server — for example [Ollama](https://ollama.com) with a model pulled (`ollama pull llama3.2`).
+You need **Python 3.12+** with [uv](https://docs.astral.sh/uv/), **Node.js 20+**, and a model server — for example
+[Ollama](https://ollama.com) with a model pulled (`ollama pull llama3.2`).
 
 **1. Backend** — from the project root:
 
 ```bash
 uv sync
-MODEL_NAME=llama3.2 uv run uvicorn main:app --reload --port 8000
+uv run uvicorn nerve.app:app --reload --port 8000
 ```
 
 **2. Frontend** — in a second terminal:
@@ -40,40 +85,51 @@ npm run dev
 
 Then open <http://localhost:3000>.
 
-## Choosing the model
+## Configuration
 
-The backend reads three environment variables:
-
-| Variable     | Purpose                                  | Default                     |
-|--------------|------------------------------------------|-----------------------------|
-| `MODEL_NAME` | model name on the server                 | `llama3.2`                  |
-| `BASE_URL`   | address of the OpenAI-compatible server  | `http://localhost:11434/v1` |
-| `API_KEY`    | key, if the server needs one             | `not-needed`                |
-
-Example with a LiteLLM proxy:
-
-```bash
-MODEL_NAME=gpt-4o BASE_URL=http://localhost:4000/v1 API_KEY=sk-... uv run uvicorn main:app --reload --port 8000
-```
+| Variable      | Purpose                                                  | Default                     |
+|---------------|----------------------------------------------------------|-----------------------------|
+| `MODEL_NAME`  | model name on the server                                 | `llama3.2`                  |
+| `BASE_URL`    | address of the OpenAI-compatible server                  | `http://localhost:11434/v1` |
+| `API_KEY`     | key, if the server needs one                             | `not-needed`                |
+| `NERVE_AGENT` | your agent, as `package.module:attribute`                | built-in assistant          |
+| `BACKEND_URL` | where the frontend finds the backend (frontend side)     | `http://localhost:8000`     |
 
 ## Deploying
 
 ```bash
-cp .env.example .env        # set MODEL_NAME and BASE_URL
+cp .env.example .env        # set MODEL_NAME, BASE_URL and, if you like, NERVE_AGENT
 docker compose up -d --build
 ```
 
 This serves Nerve on <http://127.0.0.1:3000> for the local machine only.
 For a lab or VPN with HTTPS and a password, see the [production guide](docs/PRODUCTION_GUIDE.md).
 
+## Development
+
+```bash
+uv run pytest                                  # backend tests
+uv run ruff check . && uv run ruff format .    # lint and format Python
+cd frontend && npm run lint && npm run typecheck
+```
+
+CI runs the same checks, builds the frontend and the Docker images on every push and pull request.
+
 ## Documentation
 
-- [Developer guide](docs/DEVELOPER_GUIDE.md) — how the project works, how to change it, known pitfalls, troubleshooting
+- [Developer guide](docs/DEVELOPER_GUIDE.md) — how the project works, custom agents, known pitfalls, troubleshooting
 - [Production guide](docs/PRODUCTION_GUIDE.md) — Docker Compose deployment for private and lab use
+
+## Status
+
+Nerve is young. Not there yet: saved conversations and a session sidebar (next), user accounts,
+file uploads, and tool approval in the UI.
 
 ## AI disclosure
 
-Nerve was built with the help of [Claude](https://claude.ai), Anthropic's AI assistant, which wrote most of the code and documentation under the author's direction. The details are declared in [`aidecl.yaml`](aidecl.yaml), following the [AI Declaration Format](https://ai-declaration.github.io/).
+Nerve was built with the help of [Claude](https://claude.ai), Anthropic's AI assistant, which wrote most of the code
+and documentation under the author's direction. The details are declared in [`aidecl.yaml`](aidecl.yaml), following
+the [AI Declaration Format](https://ai-declaration.github.io/).
 
 ## License
 

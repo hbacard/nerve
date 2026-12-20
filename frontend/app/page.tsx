@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage } from "ai";
+import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 
@@ -74,6 +74,7 @@ export default function Page() {
                 // Assistant: reasoning (collapsible) + plain text, full width, like Claude
                 <div key={m.id} className="group/answer space-y-3">
                   {m.parts.map((p, i) => {
+                    if (isToolUIPart(p)) return <ToolCall key={i} part={p} />;
                     if (p.type === "reasoning") return <Thoughts key={i} text={p.text} streaming={p.state === "streaming"} />;
                     if (p.type === "text")
                       return (
@@ -178,6 +179,42 @@ function Thoughts({ text, streaming }: { text: string; streaming: boolean }) {
         {text}
       </div>
     </details>
+  );
+}
+
+// A tool your agent called: its name, then what it received and returned, folded by default.
+type ToolPart = Parameters<typeof getToolName>[0];
+
+function ToolCall({ part }: { part: ToolPart }) {
+  const running = part.state === "input-streaming" || part.state === "input-available";
+  const failed = part.state === "output-error";
+  return (
+    <details className="group rounded-2xl border border-neutral-200 px-4 py-2 dark:border-neutral-800">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm text-neutral-500 select-none">
+        <span className="transition group-open:rotate-90">›</span>
+        <span className={running ? "animate-pulse" : ""}>
+          {running ? "Running" : failed ? "Failed" : "Used"} tool{" "}
+          <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs dark:bg-neutral-800">{getToolName(part)}</code>
+        </span>
+      </summary>
+      <div className="mt-2 space-y-2 text-xs text-neutral-500">
+        <ToolData label="Input" value={part.input} />
+        {part.state === "output-available" && <ToolData label="Output" value={part.output} />}
+        {failed && <ToolData label="Error" value={part.errorText} />}
+      </div>
+    </details>
+  );
+}
+
+function ToolData({ label, value }: { label: string; value: unknown }) {
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  return (
+    <div>
+      <div className="mb-1 font-medium">{label}</div>
+      <pre className="overflow-x-auto rounded-lg bg-neutral-50 p-2 font-mono whitespace-pre-wrap dark:bg-neutral-900">
+        {text}
+      </pre>
+    </div>
   );
 }
 

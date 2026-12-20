@@ -29,6 +29,7 @@ Edit `.env`:
 | `MODEL_NAME`   | both modes   | model name on the server, e.g. `llama3.2`, `qwen3:8b`              |
 | `BASE_URL`     | both modes   | OpenAI-compatible endpoint, **as seen from inside Docker**         |
 | `API_KEY`      | both modes   | key for the model server, if it needs one                          |
+| `NERVE_AGENT`  | both modes   | your own agent, `package.module:attribute`; empty = built-in one   |
 | `NERVE_PORT`   | single user  | local port for the UI (default `3000`)                             |
 | `NERVE_DOMAIN` | lab          | the name people type in their browser                              |
 | `NERVE_USER`   | lab          | login name                                                         |
@@ -119,6 +120,21 @@ API_KEY=...                                       # if the server requires one
 ```
 BASE_URL=http://gpu-server.lab:11434/v1
 ```
+
+### Custom agents in Docker
+
+Your agents go in the `agents/` folder next to `compose.yaml`. It is mounted read-only into the backend container,
+so editing an agent only needs a restart, not a rebuild:
+
+```bash
+# agents/lab.py defines `agent = Agent(...)`; in .env:  NERVE_AGENT=agents.lab:agent
+docker compose up -d                 # after editing the agent itself: docker compose restart backend
+```
+
+The bundled example works out of the box: `NERVE_AGENT=examples.custom_agent:agent`.
+
+If your agent needs extra Python packages, add them to your copy of Nerve with `uv add some-package`
+(this updates `pyproject.toml` and `uv.lock`), then rebuild: `docker compose up -d --build`.
 
 ## 5. Lab / VPN mode
 
@@ -212,4 +228,5 @@ Services restart automatically after a crash or a reboot (`restart: unless-stopp
 | Answers appear all at once instead of streaming   | Something between the browser and Nerve compresses or buffers (another proxy, an `encode` directive in Caddy). |
 | Browser certificate warning (lab mode)            | Install Caddy's root certificate (section 5, step 4).                                                |
 | Login prompt keeps coming back                    | Wrong hash: regenerate it, keep the single quotes, then `docker compose up -d`.                      |
+| Backend restarts in a loop, `NERVE_AGENT` in the logs | wrong `package.module:attribute`, or the module is not in `agents/` |
 | Build fails on `npm ci`                           | `package-lock.json` out of date: run `npm install` in `frontend/` and commit the lock file.          |

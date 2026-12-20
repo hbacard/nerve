@@ -5,5 +5,7 @@ __pycache__
 .env
 frontend
 docs
+tests
+agents
 pdm.lock
 .pdm-python

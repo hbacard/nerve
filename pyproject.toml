@@ -3,13 +3,42 @@ name = "nerve"
 version = "0.1.0"
 description = "A clean, self-hosted chat UI for Pydantic AI agents on local or OpenAI-compatible LLMs"
 authors = [
-    {name = "Hugo Bacard",email = "hbacard@pm.me"},
+    {name = "Hugo Bacard", email = "hbacard@pm.me"},
 ]
-dependencies = ["fastapi>=0.168.3", "uvicorn>=0.58.0", "requests>=2.34.2", "pydantic-ai-harness>=0.83.0", "pydantic-ai-slim[openai]>=2.83.0"]
-requires-python = ">=3.12,<3.15"
 readme = "README.md"
 license = "MIT"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "fastapi>=0.168.3",
+    "uvicorn>=0.58.0",
+    "pydantic-ai-slim[openai]>=2.83.0",
+]
 
+[project.optional-dependencies]
+# Pydantic AI's capability SDK, for building richer custom agents.
+harness = ["pydantic-ai-harness>=0.83.0"]
 
-[tool.pdm]
-distribution = false
+[project.urls]
+Repository = "https://github.com/hbacard/nerve"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "pytest>=8",
+    "ruff>=0.9",
+]
+
+[tool.uv]
+# Nerve runs from the source tree (uvicorn nerve.app:app); it is not installed as a package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

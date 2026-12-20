@@ -5,6 +5,8 @@ The Next.js chat interface of Nerve. See the [project README](../README.md) and 
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000, forwards /api/chat to BACKEND_URL (default http://localhost:8000)
-npm run build   # production build (standalone output, used by the Dockerfile)
+npm run dev        # http://localhost:3000, forwards /api/chat to BACKEND_URL (default http://localhost:8000)
+npm run lint       # ESLint
+npm run typecheck  # TypeScript
+npm run build      # production build (standalone output, used by the Dockerfile)
 ```
