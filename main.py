@@ -29,4 +29,9 @@ app = FastAPI()
 async def chat(request: Request) -> Response:
     # Reads the messages the UI sent, runs the agent,
     # and streams the answer back in the Vercel AI format.
-    return await VercelAIAdapter.dispatch_request(request, agent=agent, sdk_version=6)
+    response = await VercelAIAdapter.dispatch_request(request, agent=agent, sdk_version=6)
+    # "no-transform" tells the Next.js proxy not to gzip this response.
+    # Gzip waits to collect the whole answer before sending it,
+    # so without this the text appears all at once instead of word by word.
+    response.headers["Cache-Control"] = "no-cache, no-transform"
+    return response
