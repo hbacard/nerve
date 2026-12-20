@@ -46,9 +46,13 @@ export default function Page() {
                   </div>
                 </div>
               ) : (
-                // Assistant: plain text, full width, like Claude
-                <div key={m.id} className="leading-7 whitespace-pre-wrap">
-                  {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
+                // Assistant: reasoning (collapsible) + plain text, full width, like Claude
+                <div key={m.id} className="space-y-3">
+                  {m.parts.map((p, i) => {
+                    if (p.type === "reasoning") return <Thoughts key={i} text={p.text} streaming={p.state === "streaming"} />;
+                    if (p.type === "text") return <div key={i} className="leading-7 whitespace-pre-wrap">{p.text}</div>;
+                    return null;
+                  })}
                 </div>
               ),
             )}
@@ -106,5 +110,22 @@ export default function Page() {
         <p className="mt-2 text-center text-xs text-neutral-400">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</p>
       </div>
     </main>
+  );
+}
+
+// The agent's reasoning, folded by default. Click the title to show or hide it.
+// <details> is a plain HTML element that already knows how to open and close.
+function Thoughts({ text, streaming }: { text: string; streaming: boolean }) {
+  if (!text.trim()) return null;
+  return (
+    <details className="group rounded-2xl border border-neutral-200 px-4 py-2 dark:border-neutral-800">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm text-neutral-500 select-none">
+        <span className="transition group-open:rotate-90">›</span>
+        <span className={streaming ? "animate-pulse" : ""}>{streaming ? "Réflexion en cours…" : "Voir la réflexion"}</span>
+      </summary>
+      <div className="mt-2 border-l-2 border-neutral-200 pl-3 text-sm leading-6 whitespace-pre-wrap text-neutral-500 dark:border-neutral-700">
+        {text}
+      </div>
+    </details>
   );
 }
