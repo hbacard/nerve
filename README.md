@@ -14,8 +14,6 @@ Runs on local or OpenAI-compatible models: Ollama, vLLM, or a LiteLLM proxy.
   <img alt="Nerve with its conversation sidebar, answering a question: collapsed reasoning, a tool call, then a Markdown answer with highlighted Python code" src="docs/images/screenshot-light.png">
 </picture>
 
-> *The name comes from the [nerve of a category](https://en.wikipedia.org/wiki/Nerve_(category_theory)) in math, which is built from sequences of composable arrows. There is no category theory here, but the idea is similar: an agent thinks in a sequence of steps, each one building on the last.*
-
 ## Features
 
 - **Bring your own agent**: any Pydantic AI agent plugs in with one environment variable
@@ -130,6 +128,10 @@ CI runs the same checks, builds the frontend and the Docker images on every push
 
 Nerve is young. Not there yet: user accounts in the app itself (lab mode relies on the proxy's login),
 search across conversations, file uploads, and tool approval in the UI.
+
+## Why "Nerve"?
+
+The name comes from the [nerve of a category](https://en.wikipedia.org/wiki/Nerve_(category_theory)) in math, which is built from sequences of composable arrows. There is no category theory here, but the idea is similar: an agent thinks in a sequence of steps, each one building on the last.
 
 ## AI disclosure
 
