@@ -90,7 +90,7 @@ nerve/
   |----------------------------------|-------------------------------------------------------------------|
   | `POST /chat`                     | loads the conversation, runs the agent, streams, saves the turn   |
   | `GET /models`                    | the models people can pick, the default first                     |
-  | `GET /conversations`             | the user's conversations, most recent first                       |
+  | `GET /conversations`             | the user's conversations, most recent first; `?q=` searches them  |
   | `GET /conversations/{id}`        | one conversation's messages, in the AI SDK's `UIMessage` format   |
   | `PATCH /conversations/{id}`      | rename (`{"title": "..."}`)                                       |
   | `DELETE /conversations/{id}`     | delete, with its messages                                         |
@@ -194,11 +194,17 @@ appends only the new messages after it, keeps branches, and refuses a save from 
 in two tables:
 
 - `conversations`: one row per conversation (owner, title, revision, last update, and the record as JSON);
-- `entries`: one row per message (as JSON), each pointing at the message before it.
+- `entries`: one row per message (as JSON), each pointing at the message before it;
+- `search_text`: the text of each conversation's current messages, rewritten at every save, for the search.
 
 Deleting a conversation also deletes the messages no other conversation uses, so a deleted chat's text does not
 linger in the file. Titles come from the first user message (60 characters at most) and never overwrite one the
 user set.
+
+**Search.** `GET /conversations?q=...` finds the conversations whose title or messages contain the words as typed,
+ignoring case, accented capitals included (`casefold`). Each result has a snippet around the first match. The file
+records its schema version (`PRAGMA user_version`); a file from an older Nerve is brought up to date at startup,
+which fills the search table for the conversations saved before.
 
 **Who owns what.** Each conversation has a scope: `local` in single-user mode, `user:<name>` when
 `NERVE_USER_HEADER` is set. Every route only reads and changes the conversations of the request's scope; another

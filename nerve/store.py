@@ -1,8 +1,9 @@
-"""Conversations saved in a SQLite file, so they survive restarts and can be listed in the sidebar.
+"""Conversations saved in a SQLite file, so they survive restarts, can be listed in the sidebar and searched.
 
 `SqliteConversationStore` implements the storage primitives of Pydantic AI's `ConversationStore`;
 Pydantic AI does the rest (working out which messages are new, branches, conflicts between tabs).
-It also gives each conversation a title, taken from its first user message, unless one was set.
+It also gives each conversation a title, taken from its first user message unless one was set, and keeps
+the text of each conversation in a search table.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+import re
 import sqlite3
 import threading
 from collections.abc import Iterator, Sequence
@@ -31,6 +33,9 @@ from pydantic_ai.conversation_store import (
 from pydantic_ai.run import AgentRunResult
 
 TITLE_MAX_LENGTH = 60
+SNIPPET_LENGTH = 120
+SCHEMA_VERSION = 2
+"""Bumped when the tables change; `_migrate` brings older files up to date."""
 
 _record_adapter = TypeAdapter(ConversationRecord)
 _entry_adapter = TypeAdapter(ConversationEntry)
@@ -51,7 +56,18 @@ CREATE TABLE IF NOT EXISTS entries (
     parent_id TEXT,
     entry TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS search_text (
+    conversation_id TEXT PRIMARY KEY REFERENCES conversations (conversation_id) ON DELETE CASCADE,
+    body TEXT NOT NULL
+);
 """
+
+
+@dataclasses.dataclass(frozen=True)
+class SearchResult:
+    record: ConversationRecord
+    snippet: str | None
+    """A bit of the conversation around the first match, or `None` when only the title matched."""
 
 
 class SqliteConversationStore(ConversationStore):
@@ -65,19 +81,22 @@ class SqliteConversationStore(ConversationStore):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._lock = threading.Lock()  # one writer at a time inside this process
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(_SCHEMA)
+            self._migrate(db)
 
     # --- Titles -------------------------------------------------------------------------------
 
     async def save(
         self, conversation: Conversation | AgentRunResult[Any], *, scope: str | None = None
     ) -> list[ConversationEntry]:
-        """Save as usual, then title the conversation after its first user message if it has no title."""
+        """Save as usual, update the search text, and title the conversation if it has no title yet."""
         entries = await super().save(conversation, scope=scope)
         saved = conversation if isinstance(conversation, Conversation) else conversation.conversation
         conversation_id = saved.conversation_id
+        if conversation_id:
+            await asyncio.to_thread(self._write_search_text_sync, conversation_id, text_of(saved.messages))
         title = title_from_messages(saved.messages)
         if title and conversation_id:
             record = await self.read_record(conversation_id)
@@ -86,6 +105,15 @@ class SqliteConversationStore(ConversationStore):
                 with contextlib.suppress(ConversationConflict):
                     await self.update(conversation_id, title=title, expected_title=None, scope=scope)
         return entries
+
+    # --- Search -------------------------------------------------------------------------------
+
+    async def search(self, query: str, *, scope: str | None = None, limit: int = 50) -> list[SearchResult]:
+        """Conversations whose title or messages contain `query`, most recent first.
+
+        Case and accents' case are ignored ("élève" finds "Élève"); the words must appear as typed.
+        """
+        return await asyncio.to_thread(self._search_sync, query, scope, limit)
 
     # --- Storage primitives -------------------------------------------------------------------
 
@@ -135,6 +163,8 @@ class SqliteConversationStore(ConversationStore):
         db = sqlite3.connect(self.path, timeout=30, isolation_level=None)
         try:
             db.execute("PRAGMA foreign_keys = ON")
+            # SQLite's own lower() only knows ASCII: casefold handles accents and other scripts.
+            db.create_function("casefold", 1, _casefold, deterministic=True)
             yield db
         finally:
             db.close()
@@ -271,6 +301,57 @@ class SqliteConversationStore(ConversationStore):
             )
             db.execute("DROP TABLE roots")
 
+    def _migrate(self, db: sqlite3.Connection) -> None:
+        """Bring a file made by an older version up to date. Runs once per file, at startup."""
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version < 2:
+            # Version 2 added search_text: fill it for the conversations saved before.
+            for conversation_id, record_json in db.execute(
+                "SELECT conversation_id, record FROM conversations WHERE conversation_id NOT IN "
+                "(SELECT conversation_id FROM search_text)"
+            ).fetchall():
+                head_id = json.loads(record_json).get("head_id")
+                try:
+                    entries = self._history_rows(db, head_id, None)
+                except LookupError:
+                    continue
+                messages = [_entry_adapter.validate_json(entry).message for entry, _ in entries]
+                db.execute(
+                    "INSERT OR REPLACE INTO search_text (conversation_id, body) VALUES (?, ?)",
+                    (conversation_id, text_of(messages)),
+                )
+        db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _write_search_text_sync(self, conversation_id: str, body: str) -> None:
+        with self._write() as db:
+            exists = db.execute(
+                "SELECT 1 FROM conversations WHERE conversation_id = ?", (conversation_id,)
+            ).fetchone()
+            if exists:
+                db.execute(
+                    "INSERT OR REPLACE INTO search_text (conversation_id, body) VALUES (?, ?)",
+                    (conversation_id, body),
+                )
+
+    def _search_sync(self, query: str, scope: str | None, limit: int) -> list[SearchResult]:
+        query = " ".join(query.split())
+        if not query:
+            return []
+        pattern = "%" + re.sub(r"([\\%_])", r"\\\1", _casefold(query)) + "%"
+        sql = """
+            SELECT c.record, c.title, c.metadata, s.body
+            FROM conversations c LEFT JOIN search_text s USING (conversation_id)
+            WHERE (casefold(c.title) LIKE :pattern ESCAPE '\\' OR casefold(s.body) LIKE :pattern ESCAPE '\\')
+        """
+        params: dict[str, Any] = {"pattern": pattern, "limit": limit}
+        if scope is not None:
+            sql += " AND c.scope = :scope"
+            params["scope"] = scope
+        sql += " ORDER BY c.updated_at DESC LIMIT :limit"
+        with self._connect() as db:
+            rows = db.execute(sql, params).fetchall()
+        return [SearchResult(_record_from_row(row[:3]), _snippet(row[3] or "", query)) for row in rows]
+
     def _read_entry_sync(self, entry_id: str) -> ConversationEntry:
         with self._connect() as db:
             row = db.execute("SELECT entry FROM entries WHERE id = ?", (entry_id,)).fetchone()
@@ -282,8 +363,25 @@ class SqliteConversationStore(ConversationStore):
         if head_id is None:
             return []
         with self._connect() as db:
-            rows = db.execute(
-                """
+            rows = self._history_rows(db, head_id, limit)
+        if limit == 0:
+            return []
+        if not rows:
+            raise LookupError(head_id)
+        # A history that stops early (not at the first message, and not cut by `limit`) lost an entry.
+        if rows[0][1] is not None and (limit is None or len(rows) < limit):
+            raise LookupError(rows[0][1])
+        return [_entry_adapter.validate_json(entry) for entry, _ in rows]
+
+    @staticmethod
+    def _history_rows(
+        db: sqlite3.Connection, head_id: str | None, limit: int | None
+    ) -> list[tuple[str, str | None]]:
+        """(entry JSON, parent id) from the first message to `head_id`, at most `limit` of the last ones."""
+        if head_id is None:
+            return []
+        return db.execute(
+            """
                 WITH RECURSIVE history(id, parent_id, entry, depth) AS (
                     SELECT id, parent_id, entry, 0 FROM entries WHERE id = ?
                     UNION ALL
@@ -293,16 +391,25 @@ class SqliteConversationStore(ConversationStore):
                 )
                 SELECT entry, parent_id FROM history ORDER BY depth DESC
                 """,
-                (head_id, limit, limit),
-            ).fetchall()
-        if limit == 0:
-            return []
-        if not rows:
-            raise LookupError(head_id)
-        # A history that stops early (not at the first message, and not cut by `limit`) lost an entry.
-        if rows[0][1] is not None and (limit is None or len(rows) < limit):
-            raise LookupError(rows[0][1])
-        return [_entry_adapter.validate_json(entry) for entry, _ in rows]
+            (head_id, limit, limit),
+        ).fetchall()
+
+
+def text_of(messages: Sequence[_messages.ModelMessage]) -> str:
+    """What the user and the agent wrote, one message per line: the text the search looks in."""
+    lines: list[str] = []
+    for message in messages:
+        for part in message.parts:
+            if isinstance(part, _messages.UserPromptPart):
+                content = (
+                    part.content
+                    if isinstance(part.content, str)
+                    else " ".join(item for item in part.content if isinstance(item, str))
+                )
+                lines.append(content)
+            elif isinstance(part, _messages.TextPart):
+                lines.append(part.content)
+    return "\n".join(" ".join(line.split()) for line in lines if line.strip())
 
 
 def title_from_messages(messages: Sequence[_messages.ModelMessage]) -> str | None:
@@ -322,6 +429,22 @@ def title_from_messages(messages: Sequence[_messages.ModelMessage]) -> str | Non
                             return text
                         return text[: TITLE_MAX_LENGTH - 1].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
     return None
+
+
+def _casefold(text: str | None) -> str | None:
+    return None if text is None else text.casefold()
+
+
+def _snippet(body: str, query: str) -> str | None:
+    """About SNIPPET_LENGTH characters of `body` around the first match of `query`, or `None` if none."""
+    match = re.search(re.escape(query), body, re.IGNORECASE)
+    if match is None:
+        return None
+    start = max(0, match.start() - SNIPPET_LENGTH // 3)
+    end = min(len(body), start + SNIPPET_LENGTH)
+    start = max(0, end - SNIPPET_LENGTH)
+    text = body[start:end].replace("\n", " ")
+    return ("…" if start > 0 else "") + text.strip() + ("…" if end < len(body) else "")
 
 
 def _dump_record(record: ConversationRecord) -> str:

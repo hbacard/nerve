@@ -33,6 +33,8 @@ class ConversationSummary(BaseModel):
     id: str
     title: str | None
     updated_at: datetime
+    snippet: str | None = None
+    """In search results: a bit of the conversation around the match (`None` if only the title matched)."""
 
 
 class ConversationDetail(ConversationSummary):
@@ -122,10 +124,21 @@ def create_app(
         return ModelsResponse(default=result.default, models=result.models)
 
     @app.get("/conversations")
-    async def list_conversations(request: Request, limit: int = 100) -> list[ConversationSummary]:
-        """The user's conversations, most recent first."""
+    async def list_conversations(
+        request: Request, q: str | None = None, limit: int = 100
+    ) -> list[ConversationSummary]:
+        """The user's conversations, most recent first.
+
+        With `q`, only those whose title or messages contain it, each with a snippet around the match.
+        """
+        scope = scope_of(request)
         limit = max(1, min(limit, 500))
-        records = await conversations.list_conversations(scope=scope_of(request), limit=limit)
+        if q and q.strip():
+            if not isinstance(conversations, SqliteConversationStore):
+                raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "This conversation store cannot search.")
+            results = await conversations.search(q, scope=scope, limit=limit)
+            return [_summary(r.record).model_copy(update={"snippet": r.snippet}) for r in results]
+        records = await conversations.list_conversations(scope=scope, limit=limit)
         return [_summary(record) for record in records]
 
     @app.get("/conversations/{conversation_id}")

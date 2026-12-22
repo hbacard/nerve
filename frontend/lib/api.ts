@@ -5,6 +5,8 @@ export type ConversationSummary = {
   id: string;
   title: string | null;
   updated_at: string;
+  /** In search results: a bit of the conversation around the match, or null if only the title matched. */
+  snippet?: string | null;
 };
 
 export type ConversationDetail = ConversationSummary & {
@@ -52,6 +54,8 @@ export function mergeAgentTurns(messages: UIMessage[]): UIMessage[] {
 export const api = {
   listModels: () => request<ModelList>("/models"),
   listConversations: () => request<ConversationSummary[]>("/conversations"),
+  searchConversations: (query: string) =>
+    request<ConversationSummary[]>(`/conversations?q=${encodeURIComponent(query)}`),
   getConversation: (id: string) => request<ConversationDetail>(`/conversations/${encodeURIComponent(id)}`),
   renameConversation: (id: string, title: string) =>
     request<ConversationSummary>(`/conversations/${encodeURIComponent(id)}`, {

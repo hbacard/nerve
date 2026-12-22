@@ -11,13 +11,13 @@ Runs on local or OpenAI-compatible models: Ollama, vLLM, or a LiteLLM proxy.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img alt="Nerve with its conversation sidebar, answering a question: collapsed reasoning, a tool call, then a Markdown answer with highlighted Python code" src="docs/images/screenshot-light.png">
+  <img alt="Nerve with its searchable conversation sidebar and model picker, answering a question: collapsed reasoning, a tool call, then a Markdown answer with highlighted Python code" src="docs/images/screenshot-light.png">
 </picture>
 
 ## Features
 
 - **Bring your own agent**: any Pydantic AI agent plugs in with one environment variable
-- **Saved conversations** in a sidebar: reopen, rename, delete; titled automatically; one SQLite file
+- **Saved conversations** in a sidebar: reopen, rename, delete, **search**; titled automatically; one SQLite file
 - **Model picker**: choose any model your server lists at `BASE_URL/models`, or a list you set
 - **Edit a message or retry an answer**; the replaced version is kept in the conversation's history
 - Answers stream in word by word

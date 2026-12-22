@@ -37,7 +37,7 @@ ai_usage:
         - git operations
       period:
         start: "2026-12-20"
-        end: "2026-12-20"
+        end: "2026-12-22"
 
   scope:
     code_generation: true
@@ -73,6 +73,7 @@ ai_usage:
     - backend test suite and GitHub Actions CI
     - pluggable custom agents (NERVE_AGENT) and tool call display
     - saved conversations (SQLite store, conversations API, sidebar, per-user scopes in lab mode)
+    - model picker, message editing and retry, conversation search
 
   components:
     - name: Backend
@@ -111,7 +112,7 @@ security:
     No formal security review has been done. Automated tests cover the backend only.
 
 declaration:
-  date: "2026-12-20"
+  date: "2026-12-22"
   declared_by: Hugo Bacard
   notes: >-
     This file is part of the repository so that anyone reading or reusing the code knows how
