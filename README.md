@@ -50,8 +50,21 @@ NERVE_AGENT=agents.lab:agent uv run uvicorn nerve.app:app --reload --port 8000
 ```
 
 `NERVE_AGENT` takes `package.module:attribute`, where the attribute is an agent or a function that returns one.
-Without it, Nerve uses a plain built-in assistant. A complete example lives in [`examples/custom_agent.py`](examples/custom_agent.py),
-and the [developer guide](docs/DEVELOPER_GUIDE.md#3-bring-your-own-agent) covers the details.
+Without it, Nerve uses a plain built-in assistant.
+
+> [!IMPORTANT]
+> **Install your agent's dependencies too.** If your agent imports packages Nerve doesn't ship, add them with
+> `uv add some-package` (this updates `pyproject.toml` and `uv.lock`). In Docker, rebuild the image afterwards
+> (`docker compose up -d --build`): the container only has the packages listed when it was built, and a missing one
+> stops the backend at startup with a `ModuleNotFoundError`.
+
+**MCP servers** plug in as toolsets: `Agent(..., toolsets=[MCPToolset("http://localhost:9000/mcp")])`.
+If Nerve runs in Docker and the MCP server on your machine, `localhost` is the container itself: use
+`http://host.docker.internal:9000/mcp` instead (on Linux, the MCP server must also listen on `0.0.0.0`).
+
+Ready-to-run examples: [`examples/custom_agent.py`](examples/custom_agent.py) (tools) and
+[`examples/mcp_agent.py`](examples/mcp_agent.py) (an MCP server). The
+[developer guide](docs/DEVELOPER_GUIDE.md#3-bring-your-own-agent) covers the details.
 
 ## How it works
 

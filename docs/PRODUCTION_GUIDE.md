@@ -134,10 +134,37 @@ so editing an agent only needs a restart, not a rebuild:
 docker compose up -d                 # after editing the agent itself: docker compose restart backend
 ```
 
-The bundled example works out of the box: `NERVE_AGENT=examples.custom_agent:agent`.
+The bundled examples work out of the box: `NERVE_AGENT=examples.custom_agent:agent`, or
+`NERVE_AGENT=examples.mcp_agent:agent` with an MCP server (below).
 
-If your agent needs extra Python packages, add them to your copy of Nerve with `uv add some-package`
-(this updates `pyproject.toml` and `uv.lock`), then rebuild: `docker compose up -d --build`.
+**Dependencies.** The image contains Nerve's packages and nothing else. If your agent imports another package, add it
+to your copy of Nerve with `uv add some-package` (this updates `pyproject.toml` and `uv.lock`), then rebuild:
+`docker compose up -d --build`. A restart is not enough: a package missing from the image stops the backend at
+startup with a `ModuleNotFoundError` (see `docker compose logs backend`).
+
+**Your agent's own settings.** Compose only passes the variables listed in `compose.yaml` to the backend. Pass yours
+in a `compose.override.yaml` next to it (Compose loads it automatically):
+
+```yaml
+services:
+  backend:
+    environment:
+      MCP_SERVER_URL: ${MCP_SERVER_URL:-http://host.docker.internal:9000/mcp}
+      LIMS_TOKEN: ${LIMS_TOKEN:?set LIMS_TOKEN in .env}
+```
+
+**MCP servers and other services on the host.** Inside the container, `localhost` is the container itself. To reach
+an MCP server (or any service) running on the machine that runs Docker, use `host.docker.internal`, which
+`compose.yaml` maps to the host on every platform:
+
+```
+MCP_SERVER_URL=http://host.docker.internal:9000/mcp
+```
+
+On Linux, the service must also listen on all interfaces (`0.0.0.0`), not only on `127.0.0.1`; keep its port closed
+to other machines with the firewall if it has no authentication. An MCP server on another machine is reached by its
+usual name or address. An MCP server started by the agent itself (stdio, `MCPToolset("server.py")`) runs inside the
+container: its script and dependencies must be in the image, like the agent's.
 
 ## 5. Lab / VPN mode
 

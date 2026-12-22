@@ -148,7 +148,26 @@ def current_time() -> str:
 The model must support tool calling (`qwen3`, `llama3.1` and later do, for example). The UI shows each call in a
 collapsible "Used tool" block, with its input and output.
 
-**Richer agents.** Toolsets, MCP servers, capabilities from `pydantic-ai-harness` (`uv sync --extra harness`), output
+**Dependencies.** Your agent runs in Nerve's Python environment, so its packages must be there too:
+`uv add some-package`, which records them in `pyproject.toml` and `uv.lock`. In Docker, rebuild the image after
+that (`docker compose up -d --build`): see the [production guide](PRODUCTION_GUIDE.md#custom-agents-in-docker).
+
+**Settings of your own.** Read them like Nerve does, with pydantic-settings, so they come from the environment or
+`.env`: see `McpSettings` in [`examples/mcp_agent.py`](../examples/mcp_agent.py). (Nerve's `.env` loading does not
+put the file's values in `os.environ`, so `os.getenv` would not see them.)
+
+**MCP servers.** Pass them as toolsets; the tools are listed when a run starts:
+
+```python
+from pydantic_ai.mcp import MCPToolset
+
+agent = Agent(model_from_settings(), toolsets=[MCPToolset("http://localhost:9000/mcp")])
+```
+
+If the backend runs in Docker and the MCP server on your machine, use `http://host.docker.internal:9000/mcp`:
+inside the container, `localhost` is the container. The `mcp` extra of `pydantic-ai-slim` is already installed.
+
+**Richer agents.** Toolsets, capabilities from `pydantic-ai-harness` (`uv sync --extra harness`), output
 validators: if Pydantic AI supports it on the server side, Nerve streams it.
 
 **Current limits.** Agents that need `deps` at run time are not supported yet (Nerve calls them without deps), and the

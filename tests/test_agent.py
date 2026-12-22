@@ -130,3 +130,8 @@ def test_wrong_settings_stop_the_backend_with_a_clear_message(monkeypatch, varia
 
     assert variable.lower() in str(error.value)
     assert message in str(error.value)
+
+
+@pytest.mark.parametrize("spec", ["examples.custom_agent:agent", "examples.mcp_agent:agent"])
+def test_the_examples_load(spec):
+    assert isinstance(load_agent(spec), Agent)
