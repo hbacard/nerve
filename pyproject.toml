@@ -11,7 +11,7 @@ requires-python = ">=3.12,<3.15"
 dependencies = [
     "fastapi>=0.168.3",
     "uvicorn>=0.58.0",
-    "pydantic-ai-slim[openai]>=2.83.0",
+    "pydantic-ai-slim[mcp,openai]>=2.83.0",
     "pydantic-settings>=2.6",
 ]
 
