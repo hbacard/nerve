@@ -14,7 +14,7 @@ Runs on local or OpenAI-compatible models: Ollama, vLLM, or a LiteLLM proxy.
   <img alt="Nerve with its conversation sidebar, answering a question: collapsed reasoning, a tool call, then a Markdown answer with highlighted Python code" src="docs/images/screenshot-light.png">
 </picture>
 
-> *In category theory, the nerve of a category is the simplicial set built from its chains of arrows — objects of Δ, the finite ordinals. Here it is the part of your stack that carries the signals between you and your agents.*
+> *The name comes from the [nerve of a category](https://en.wikipedia.org/wiki/Nerve_(category_theory)) in math, which is built from sequences of composable arrows. There is no category theory here, but the idea is similar: an agent thinks in a sequence of steps, each one building on the last.*
 
 ## Features
 
