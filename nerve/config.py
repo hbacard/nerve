@@ -50,6 +50,19 @@ class Settings(BaseSettings):
     Only set it when the backend is reachable through that proxy alone, as in `compose.lab.yaml`.
     """
 
+    nerve_models: str | None = None
+    """Comma-separated models people may pick in the UI (`NERVE_MODELS`), e.g. `qwen3:8b,llama3.2`.
+
+    Unset: every model the server lists at `BASE_URL/models`. `MODEL_NAME` is always offered, as the default.
+    """
+
+    @property
+    def allowed_models(self) -> list[str] | None:
+        """`NERVE_MODELS` as a list, or `None` when unset."""
+        if self.nerve_models is None:
+            return None
+        return [name.strip() for name in self.nerve_models.split(",") if name.strip()]
+
     @field_validator("base_url")
     @classmethod
     def _check_base_url(cls, value: str) -> str:

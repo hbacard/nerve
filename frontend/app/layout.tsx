@@ -4,6 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { ConversationsProvider } from "@/lib/conversations";
+import { ModelsProvider } from "@/lib/models";
 
 // Fonts are bundled from the "geist" npm package, so building needs no access to Google Fonts
 // (works on offline lab machines).
@@ -23,8 +24,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full">
         <ConversationsProvider>
-          <AppShell />
-          {children}
+          <ModelsProvider>
+            <AppShell />
+            {children}
+          </ModelsProvider>
         </ConversationsProvider>
       </body>
     </html>

@@ -34,6 +34,7 @@ nerve/
 ├── nerve/                   # backend package
 │   ├── app.py               # FastAPI app: /chat (streaming) and /health
 │   ├── agent.py             # built-in agent, and loading your own (NERVE_AGENT)
+│   ├── models.py            # the models offered in the UI (BASE_URL/models or NERVE_MODELS)
 │   ├── store.py             # saved conversations, in SQLite
 │   └── config.py            # settings read from environment variables
 ├── examples/custom_agent.py # a custom agent with tools, ready to run
@@ -60,10 +61,12 @@ nerve/
     │   ├── app-shell.tsx    # which conversation is on screen, from the URL
     │   ├── sidebar.tsx      # the list of conversations: open, rename, delete
     │   ├── chat.tsx         # one conversation: messages, streaming, input box
+    │   ├── model-picker.tsx # the model menu in the input box
     │   └── message-parts.tsx # reasoning, tool calls, copy button, icons
     └── lib/
         ├── api.ts           # typed calls to the conversations API
-        └── conversations.tsx # the conversation list, shared by sidebar and chat
+        ├── conversations.tsx # the conversation list, shared by sidebar and chat
+        └── models.tsx       # the models offered and the one picked
 ```
 
 ### The backend (`nerve/`)
@@ -79,12 +82,13 @@ nerve/
   - `default_agent()` is the built-in assistant;
   - `load_agent("package.module:attribute")` imports your agent (or calls your factory function);
   - `resolve_agent()` picks yours if `NERVE_AGENT` is set, the built-in one otherwise.
-- **`store.py`**: `SqliteConversationStore`, a Pydantic AI `ConversationStore` in one SQLite file (see section 4).
+- **`store.py`**: `SqliteConversationStore`, a Pydantic AI `ConversationStore` in one SQLite file (see section 5).
 - **`app.py`**: `create_app(agent=None, store=None, settings=None)` builds the FastAPI app. Its routes:
 
   | Route                            | Does                                                              |
   |----------------------------------|-------------------------------------------------------------------|
   | `POST /chat`                     | loads the conversation, runs the agent, streams, saves the turn   |
+  | `GET /models`                    | the models people can pick, the default first                     |
   | `GET /conversations`             | the user's conversations, most recent first                       |
   | `GET /conversations/{id}`        | one conversation's messages, in the AI SDK's `UIMessage` format   |
   | `PATCH /conversations/{id}`      | rename (`{"title": "..."}`)                                       |
@@ -150,7 +154,19 @@ validators: if Pydantic AI supports it on the server side, Nerve streams it.
 **Current limits.** Agents that need `deps` at run time are not supported yet (Nerve calls them without deps), and the
 UI only renders text answers, not structured output types.
 
-## 4. Saved conversations
+## 4. Picking a model
+
+The menu in the input box lists the models people can pick. `nerve/models.py` gets them from the model server's
+OpenAI-compatible `GET {BASE_URL}/models` (with `API_KEY`), keeps the list for five minutes, and falls back to
+`MODEL_NAME` alone if the server can't list them. `NERVE_MODELS=qwen3:8b,llama3.2` replaces the server's list with
+yours, which is handy on a LiteLLM proxy with dozens of models. `MODEL_NAME` is always offered, first, as the default.
+
+Each turn sends the picked model in the request body (`model`). The backend refuses a model that isn't offered, and
+runs the turn on that model of the same server (`model_from_settings(settings, name)`). Picking the default model
+changes nothing: the agent keeps its own model, so a custom agent that uses another provider still works. The
+browser remembers the choice (`localStorage`).
+
+## 5. Saved conversations
 
 **How they are stored.** Pydantic AI's `ConversationStore` does the hard parts: it loads a conversation before a run,
 appends only the new messages after it, keeps branches, and refuses a save from a tab that missed newer messages
@@ -174,7 +190,7 @@ user's conversation answers `404`. Conversation ids are random UUIDs made in the
 
 To start over in development, stop the backend and delete `data/`.
 
-## 5. Common tasks
+## 6. Common tasks
 
 ### Change the model or the server
 
@@ -232,7 +248,7 @@ The frontend finds the backend through the `BACKEND_URL` variable, read in `fron
 Styles are Tailwind classes written directly in `page.tsx` (`rounded-3xl`, `bg-neutral-100`, ...).
 Theme colours (light and dark) live in `frontend/app/globals.css`.
 
-## 6. Known pitfalls (read before touching the config)
+## 7. Known pitfalls (read before touching the config)
 
 **The Tailwind rule in `next.config.ts`.**
 With this version of Next.js, Tailwind goes through the `@tailwindcss/turbopack` loader, declared in `turbopack.rules`.
@@ -263,14 +279,14 @@ override it on the command line (`BASE_URL=http://localhost:11434/v1 uv run uvic
 On macOS, Node sometimes tries `localhost` over IPv6 (`::1`) while uvicorn only listens on IPv4.
 If the Next.js terminal shows `ECONNREFUSED ::1:8000`, use `BACKEND_URL=http://127.0.0.1:8000`.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Symptom                             | Likely cause                                 | What to do                                                    |
 |-------------------------------------|----------------------------------------------|---------------------------------------------------------------|
 | Red error under the messages        | model not found or model server stopped      | `ollama list`, check `MODEL_NAME` and `BASE_URL`              |
 | No answer and no error              | the forwarding does not reach FastAPI        | check `BACKEND_URL` / the port, and the `npm run dev` terminal |
 | Text arrives all at once            | the proxy compresses the stream              | check the `no-transform` header in `nerve/app.py`                |
-| Page without styles                 | Tailwind rule missing from `next.config.ts`  | see section 6                                                 |
+| Page without styles                 | Tailwind rule missing from `next.config.ts`  | see section 7                                                 |
 | No "Show thinking" block            | the model does not reason                    | `ollama show <model>` should list `thinking`                  |
 | Backend fails at start, `NERVE_AGENT` in the error | wrong module path or attribute  | check `package.module:attribute`, run from the project root   |
 | The agent never uses its tools      | the model does not support tool calling      | try a model with tool support (`qwen3`, `llama3.1`)           |
@@ -289,7 +305,7 @@ curl -N http://127.0.0.1:8000/chat \
 
 If `data: {"type":"text-delta",...}` lines scroll by, the backend works and the problem is on the frontend side.
 
-## 8. Git workflow
+## 9. Git workflow
 
 One branch per change, merged into `main` once tested:
 

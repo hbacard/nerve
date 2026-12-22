@@ -32,6 +32,7 @@ Edit `.env`:
 | `BASE_URL`     | both modes   | OpenAI-compatible endpoint, **as seen from inside Docker**         |
 | `API_KEY`      | both modes   | key for the model server, if it needs one                          |
 | `NERVE_AGENT`  | both modes   | your own agent, `package.module:attribute`; empty = built-in one   |
+| `NERVE_MODELS` | both modes   | models offered in the UI, comma-separated; empty = all the server lists |
 | `NERVE_PORT`   | single user  | local port for the UI (default `3000`)                             |
 | `NERVE_DOMAIN` | lab          | the name people type in their browser                              |
 | `NERVE_USER`   | lab          | login name                                                         |

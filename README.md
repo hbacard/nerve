@@ -18,6 +18,7 @@ Runs on local or OpenAI-compatible models: Ollama, vLLM, or a LiteLLM proxy.
 
 - **Bring your own agent**: any Pydantic AI agent plugs in with one environment variable
 - **Saved conversations** in a sidebar: reopen, rename, delete; titled automatically; one SQLite file
+- **Model picker**: choose any model your server lists at `BASE_URL/models`, or a list you set
 - Answers stream in word by word
 - Markdown rendering: headings, lists, tables, syntax-highlighted code with copy / download buttons
 - Collapsible model reasoning ("Show thinking") and tool calls, with their inputs and outputs
@@ -95,6 +96,7 @@ the backend loads it at startup, and Docker Compose reads it too. Real environme
 | `BASE_URL`    | address of the OpenAI-compatible server                  | `http://localhost:11434/v1` |
 | `API_KEY`     | key, if the server needs one                             | `not-needed`                |
 | `NERVE_AGENT` | your agent, as `package.module:attribute`                | built-in assistant          |
+| `NERVE_MODELS` | models offered in the UI, comma-separated               | all of `BASE_URL/models`    |
 | `NERVE_DB_PATH` | SQLite file for saved conversations (git-ignored)      | `data/nerve.db`             |
 | `NERVE_USER_HEADER` | header naming the user, set by a trusted proxy (lab mode) | none: single user      |
 | `BACKEND_URL` | where the frontend finds the backend (frontend side)     | `http://localhost:8000`     |

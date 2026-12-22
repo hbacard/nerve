@@ -13,6 +13,8 @@ services:
       API_KEY: ${API_KEY:-not-needed}
       # Your own Pydantic AI agent, as package.module:attribute (empty = built-in agent).
       NERVE_AGENT: ${NERVE_AGENT:-}
+      # Models offered in the UI, comma-separated (empty = every model the server lists at BASE_URL/models).
+      NERVE_MODELS: ${NERVE_MODELS:-}
     volumes:
       # Saved conversations (SQLite). Back it up: see docs/PRODUCTION_GUIDE.md.
       - nerve-data:/app/data

@@ -1,10 +1,11 @@
-"""The FastAPI app: the streaming chat route, the conversations API, and a health check.
+"""The FastAPI app: the streaming chat route, the conversations and models APIs, and a health check.
 
 Run it with:  uvicorn nerve.app:app --reload --port 8000
 """
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
@@ -14,8 +15,9 @@ from pydantic_ai.conversation_store import ConversationRecord, ConversationStore
 from pydantic_ai.ui.vercel_ai import VercelAIAdapter
 
 from nerve import __version__
-from nerve.agent import resolve_agent
+from nerve.agent import model_from_settings, resolve_agent
 from nerve.config import Settings
+from nerve.models import ModelCatalog
 from nerve.store import SqliteConversationStore
 
 LOCAL_SCOPE = "local"
@@ -43,6 +45,14 @@ class ConversationDetail(ConversationSummary):
     """The last stored message, sent back with the next turn so a stale tab can't overwrite newer messages."""
 
 
+class ModelsResponse(BaseModel):
+    default: str
+    """The model used when nobody picks another one (`MODEL_NAME`)."""
+
+    models: list[str]
+    """The models the UI offers, the default first."""
+
+
 class ConversationUpdate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
@@ -55,11 +65,13 @@ def create_app(
     agent: AbstractAgent | None = None,
     store: ConversationStore | None = None,
     settings: Settings | None = None,
+    catalog: ModelCatalog | None = None,
 ) -> FastAPI:
     """Build the app. Anything not passed is built from the environment (see `Settings`)."""
     settings = settings or Settings.from_env()
     chat_agent = agent if agent is not None else resolve_agent(settings)
     conversations = store if store is not None else SqliteConversationStore(settings.nerve_db_path)
+    models = catalog if catalog is not None else ModelCatalog(settings)
 
     app = FastAPI(title="Nerve", version=__version__)
 
@@ -82,19 +94,32 @@ def create_app(
         """Run the agent on the user's new message and stream the answer (Vercel AI format).
 
         The conversation named by the request's chat `id` is loaded from the store and saved after the run.
+        A `model` field in the body runs this turn on another model of the same server.
         """
+        scope = scope_of(request)
+        model = await _requested_model(request)
+        if model is not None and model != settings.model_name and not await models.is_allowed(model):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unknown model: {model!r}.")
         response = await VercelAIAdapter.dispatch_request(
             request,
             agent=chat_agent,
             sdk_version=SDK_VERSION,
             conversation_store=conversations,
-            conversation_scope=scope_of(request),
+            conversation_scope=scope,
+            # The default model is the agent's own: only override it when someone picked another one.
+            model=model_from_settings(settings, model) if model and model != settings.model_name else None,
         )
         # "no-transform" stops the Next.js proxy from gzipping this response.
         # Gzip waits for the whole answer before sending it, so without this
         # the text would appear all at once instead of word by word.
         response.headers["Cache-Control"] = "no-cache, no-transform"
         return response
+
+    @app.get("/models")
+    async def list_models() -> ModelsResponse:
+        """The models people can pick: those the model server lists, or `NERVE_MODELS`."""
+        result = await models.list()
+        return ModelsResponse(default=result.default, models=result.models)
 
     @app.get("/conversations")
     async def list_conversations(request: Request, limit: int = 100) -> list[ConversationSummary]:
@@ -136,6 +161,16 @@ def create_app(
         await conversations.delete(conversation_id, scope=scope)
 
     return app
+
+
+async def _requested_model(request: Request) -> str | None:
+    """The `model` field of the chat request's body, if any. (Starlette keeps the body for the adapter.)"""
+    try:
+        body = json.loads(await request.body())
+    except ValueError:
+        return None  # the adapter answers malformed requests itself
+    model = body.get("model") if isinstance(body, dict) else None
+    return model if isinstance(model, str) and model.strip() else None
 
 
 async def _owned_record(store: ConversationStore, conversation_id: str, scope: str) -> ConversationRecord:

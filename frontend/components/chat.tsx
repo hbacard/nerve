@@ -7,6 +7,8 @@ import { DefaultChatTransport, isToolUIPart, type UIMessage } from "ai";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { useConversations } from "@/lib/conversations";
+import { useModels } from "@/lib/models";
+import { ModelPicker } from "@/components/model-picker";
 import { answerText, CopyButton, MenuIcon, Thoughts, ToolCall } from "@/components/message-parts";
 
 // Talks to the backend. The server keeps the history, so only the new message is sent.
@@ -30,6 +32,7 @@ type ChatProps = {
 
 export function Chat({ id, initialMessages, initialEntryId = null, onStarted, onOpenSidebar }: ChatProps) {
   const { conversations, refresh } = useConversations();
+  const { selected: model } = useModels();
   const title = conversations.find((c) => c.id === id)?.title;
 
   // The backend saves each turn and tells us the id of the last stored message. We send it back with
@@ -58,10 +61,15 @@ export function Chat({ id, initialMessages, initialEntryId = null, onStarted, on
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  /** Sent with every turn: the last stored message this tab knows about, and the picked model. */
+  function requestBody() {
+    return { pydanticAiEntryId: entryId.current, ...(model ? { model } : {}) };
+  }
+
   function send() {
     if (!input.trim() || busy) return;
     if (messages.length === 0) onStarted?.(id);
-    sendMessage({ text: input }, { body: { pydanticAiEntryId: entryId.current } });
+    sendMessage({ text: input }, { body: requestBody() });
     setInput("");
   }
 
@@ -167,24 +175,27 @@ export function Chat({ id, initialMessages, initialEntryId = null, onStarted, on
             placeholder="Message Nerve…"
             className="field-sizing-content max-h-60 w-full resize-none bg-transparent px-2 py-1 text-base outline-none placeholder:text-neutral-400"
           />
-          <div className="flex justify-end">
-            {busy ? (
-              <button
-                type="button"
-                onClick={stop}
-                className="rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white dark:bg-white dark:text-neutral-900"
-              >
-                Stop
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!input.trim()}
-                className="rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-30 dark:bg-white dark:text-neutral-900"
-              >
-                Send
-              </button>
-            )}
+          <div className="flex items-center justify-between gap-2">
+            <ModelPicker disabled={busy} />
+            <div className="ml-auto">
+              {busy ? (
+                <button
+                  type="button"
+                  onClick={stop}
+                  className="rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white dark:bg-white dark:text-neutral-900"
+                >
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  className="rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition disabled:opacity-30 dark:bg-white dark:text-neutral-900"
+                >
+                  Send
+                </button>
+              )}
+            </div>
           </div>
         </form>
         <p className="mt-2 text-center text-xs text-neutral-400">Enter to send · Shift+Enter for a new line</p>

@@ -14,14 +14,15 @@ from nerve.config import Settings
 DEFAULT_INSTRUCTIONS = "You are a helpful assistant."
 
 
-def model_from_settings(settings: Settings | None = None) -> OpenAIChatModel:
+def model_from_settings(settings: Settings | None = None, model_name: str | None = None) -> OpenAIChatModel:
     """A model served by any OpenAI-compatible server (Ollama, vLLM, LiteLLM proxy...).
 
     Handy in your own agent module, to reuse `MODEL_NAME`, `BASE_URL` and `API_KEY`.
+    `model_name` picks another model on the same server.
     """
     settings = settings or Settings.from_env()
     return OpenAIChatModel(
-        settings.model_name,
+        model_name or settings.model_name,
         provider=OpenAIProvider(base_url=settings.base_url, api_key=settings.api_key.get_secret_value()),
     )
 

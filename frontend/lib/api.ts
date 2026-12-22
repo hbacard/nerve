@@ -13,6 +13,13 @@ export type ConversationDetail = ConversationSummary & {
   entry_id: string | null;
 };
 
+export type ModelList = {
+  /** The server's default model (MODEL_NAME). */
+  default: string;
+  /** The models people can pick, the default first. */
+  models: string[];
+};
+
 export class NotFoundError extends Error {}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -43,6 +50,7 @@ export function mergeAgentTurns(messages: UIMessage[]): UIMessage[] {
 }
 
 export const api = {
+  listModels: () => request<ModelList>("/models"),
   listConversations: () => request<ConversationSummary[]>("/conversations"),
   getConversation: (id: string) => request<ConversationDetail>(`/conversations/${encodeURIComponent(id)}`),
   renameConversation: (id: string, title: string) =>
