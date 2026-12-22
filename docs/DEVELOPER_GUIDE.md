@@ -62,6 +62,7 @@ nerve/
     │   ├── sidebar.tsx      # the list of conversations: open, rename, delete
     │   ├── chat.tsx         # one conversation: messages, streaming, input box
     │   ├── model-picker.tsx # the model menu in the input box
+    │   ├── user-message.tsx # a user message, editable
     │   └── message-parts.tsx # reasoning, tool calls, copy button, icons
     └── lib/
         ├── api.ts           # typed calls to the conversations API
@@ -206,6 +207,12 @@ user's conversation answers `404`. Conversation ids are random UUIDs made in the
 **Where the file is.** `NERVE_DB_PATH`, by default `data/nerve.db` next to the project (the folder is created with
 `700` permissions). `data/`, `*.db`, `*.sqlite*` and the SQLite side files (`-wal`, `-shm`) are in `.gitignore` and
 `.dockerignore`: the database holds every conversation in plain text and must never be committed or baked into an image.
+
+**Editing and retrying.** "Edit" under a user message sends the new text with that message's id
+(`sendMessage({ text, messageId })`); "Retry" under the last answer sends its question again (`regenerate()`).
+In both cases the backend recognises the id of a stored user message: it cuts the stored history just before it,
+runs the agent again, and keeps the replaced turn as a branch of the conversation (`ConversationRecord.branches`),
+so nothing is lost. The UI does not offer a way to browse branches yet.
 
 To start over in development, stop the backend and delete `data/`.
 

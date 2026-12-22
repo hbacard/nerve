@@ -1,7 +1,7 @@
 "use client";
 
 // One conversation: the messages, streaming from the agent, and the box to write in.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isToolUIPart, type UIMessage } from "ai";
 import { Streamdown } from "streamdown";
@@ -9,7 +9,8 @@ import { code } from "@streamdown/code";
 import { useConversations } from "@/lib/conversations";
 import { useModels } from "@/lib/models";
 import { ModelPicker } from "@/components/model-picker";
-import { answerText, CopyButton, MenuIcon, Thoughts, ToolCall } from "@/components/message-parts";
+import { answerText, CopyButton, MenuIcon, RetryIcon, Thoughts, ToolCall } from "@/components/message-parts";
+import { UserMessage } from "@/components/user-message";
 
 // Talks to the backend. The server keeps the history, so only the new message is sent.
 const transport = new DefaultChatTransport({
@@ -40,7 +41,7 @@ export function Chat({ id, initialMessages, initialEntryId = null, onStarted, on
   const entryId = useRef<string | null>(initialEntryId);
 
   // useChat keeps the message list and streams each answer into it as it arrives.
-  const { messages, sendMessage, status, stop, error } = useChat({
+  const { messages, sendMessage, regenerate, status, stop, error } = useChat({
     id,
     messages: initialMessages,
     transport,
@@ -100,12 +101,14 @@ export function Chat({ id, initialMessages, initialEntryId = null, onStarted, on
           <div className="space-y-6">
             {messages.map((m, index) =>
               m.role === "user" ? (
-                // User: grey bubble on the right
-                <div key={m.id} className="flex justify-end">
-                  <div className="max-w-[80%] rounded-3xl bg-neutral-100 px-5 py-3 whitespace-pre-wrap dark:bg-neutral-800">
-                    {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
-                  </div>
-                </div>
+                // User: grey bubble on the right. Editing it sends the new text in its place: the server
+                // replaces that turn and everything after it, and keeps the old version as a branch.
+                <UserMessage
+                  key={m.id}
+                  message={m}
+                  canEdit={!busy}
+                  onEdit={(text) => sendMessage({ text, messageId: m.id }, { body: requestBody() })}
+                />
               ) : (
                 // Assistant: reasoning (collapsible) + plain text, full width, like Claude
                 <div key={m.id} className="group/answer space-y-3">
@@ -129,7 +132,7 @@ export function Chat({ id, initialMessages, initialEntryId = null, onStarted, on
                   })}
 
                   {/* Actions under the answer, once it is complete */}
-                  {!(busy && index === messages.length - 1) && answerText(m) && (
+                  {!(busy && index === messages.length - 1) && (
                     <div
                       className={
                         // the latest answer always shows its actions, older ones only on hover
@@ -138,7 +141,14 @@ export function Chat({ id, initialMessages, initialEntryId = null, onStarted, on
                           : "flex gap-1 opacity-0 transition group-hover/answer:opacity-100"
                       }
                     >
-                      <CopyButton text={answerText(m)} />
+                      {answerText(m) && <CopyButton text={answerText(m)} />}
+                      {index === messages.length - 1 && (
+                        // Ask the agent again: the server replaces this answer, keeping the old one as a branch.
+                        <ActionButton title="Retry" onClick={() => regenerate({ messageId: m.id, body: requestBody() })}>
+                          <RetryIcon />
+                          Retry
+                        </ActionButton>
+                      )}
                     </div>
                   )}
                 </div>
@@ -201,6 +211,18 @@ export function Chat({ id, initialMessages, initialEntryId = null, onStarted, on
         <p className="mt-2 text-center text-xs text-neutral-400">Enter to send · Shift+Enter for a new line</p>
       </div>
     </main>
+  );
+}
+
+function ActionButton({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+    >
+      {children}
+    </button>
   );
 }
 
